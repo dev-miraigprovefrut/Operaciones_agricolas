@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect, useRef } from 'react'
 import Swal from 'sweetalert2'
+import SelectorMultiple from '../components/filtros/SelectorMultiple.jsx'
 import ExcelJS from 'exceljs'
 import { obtenerEmpresaNintanga, logoUrl } from '../services/empresasService'
 
@@ -53,11 +54,11 @@ function ReportesCosecha() {
   const [lotesSugeridos, setLotesSugeridos] = useState([])
   const fichaIframeRef = useRef(null)
   const [proyectos, setProyectos] = useState([])
-  const [filtroEmpresa, setFiltroEmpresa] = useState('')
-  const [filtroProyecto, setFiltroProyecto] = useState('')
-  const [filtroProducto, setFiltroProducto] = useState('')
-  const [filtroTransporte, setFiltroTransporte] = useState('')
-  const [filtroSupervisor, setFiltroSupervisor] = useState('')
+  const [filtroEmpresa, setFiltroEmpresa] = useState([])
+  const [filtroProyecto, setFiltroProyecto] = useState([])
+  const [filtroProducto, setFiltroProducto] = useState([])
+  const [filtroTransporte, setFiltroTransporte] = useState([])
+  const [filtroSupervisor, setFiltroSupervisor] = useState([])
 
   useEffect(() => {
     const fetchCamiones = async () => {
@@ -95,13 +96,23 @@ function ReportesCosecha() {
   const opcionesTransporte = [...new Set(fichas.map(f => f.nombre_chofer).filter(Boolean))].sort()
   const opcionesSupervisor = [...new Set(fichas.map(f => f.supervisor_nombre).filter(Boolean))].sort()
 
+  const sinTildes = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+  const simples = (o) => Object.values(o || {}).filter(v => v !== null && v !== undefined && typeof v !== 'object')
+  const textoBusqueda = (f) => sinTildes([
+    ...simples(f), resolverProyecto(f), resolverProyectoFiltro(f),
+    f.fecha_creacion ? new Date(f.fecha_creacion).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '',
+    ...(f.productos || []).flatMap(simples),
+  ].join(' '))
+  const enLista = (sel, v) => !sel.length || sel.includes(v)
+
   const filtradas = fichas.filter(f => {
-    const matchBusqueda = !busqueda ||
-      (f.placa || '').toLowerCase().includes(busqueda.toLowerCase()) ||
-      (f.nombre_chofer || '').toLowerCase().includes(busqueda.toLowerCase()) ||
-      (f.propietario || '').toLowerCase().includes(busqueda.toLowerCase()) ||
-      (f.numeracion || '').includes(busqueda) ||
-      (f.productos || []).some(p => (p.lote || '').toLowerCase().includes(busqueda.toLowerCase()) || (p.producto || '').toLowerCase().includes(busqueda.toLowerCase()))
+    // Busca en TODOS los datos de la ficha y de sus productos (N° ficha, placa, chofer, lote...).
+    // Varias palabras: deben estar todas.
+    const terminos = sinTildes(busqueda).split(/\s+/).filter(Boolean)
+    const matchBusqueda = !terminos.length || (() => {
+      const txt = textoBusqueda(f)
+      return terminos.every(t => txt.includes(t))
+    })()
     let matchEstado = true
     if (filtroEstado !== 'Todos') {
       matchEstado = f.estado === filtroEstado
@@ -117,11 +128,11 @@ function ReportesCosecha() {
       if (fechaDesde) matchFecha = fichaDate >= fechaDesde
       if (fechaHasta && matchFecha) matchFecha = fichaDate <= fechaHasta
     }
-    const matchEmpresa = !filtroEmpresa || (f.propietario || '') === filtroEmpresa
-    const matchProyecto = !filtroProyecto || resolverProyectoFiltro(f) === filtroProyecto
-    const matchProducto = !filtroProducto || (f.productos || []).some(p => (p.producto || '') === filtroProducto)
-    const matchTransporte = !filtroTransporte || (f.nombre_chofer || '') === filtroTransporte
-    const matchSupervisor = !filtroSupervisor || (f.supervisor_nombre || '') === filtroSupervisor
+    const matchEmpresa = enLista(filtroEmpresa, f.propietario || '')
+    const matchProyecto = enLista(filtroProyecto, resolverProyectoFiltro(f))
+    const matchProducto = !filtroProducto.length || (f.productos || []).some(p => filtroProducto.includes(p.producto || ''))
+    const matchTransporte = enLista(filtroTransporte, f.nombre_chofer || '')
+    const matchSupervisor = enLista(filtroSupervisor, f.supervisor_nombre || '')
     return matchBusqueda && matchEstado && matchFecha && matchEmpresa && matchProyecto && matchProducto && matchTransporte && matchSupervisor
   })
 
@@ -657,73 +668,34 @@ function ReportesCosecha() {
         </button>
       </div>
 
-      {/* Panel de búsqueda y filtros */}
-      <div style={{background: 'var(--color-bg-white)', borderRadius: '12px', boxShadow: '0 1px 6px rgba(0,0,0,0.07)', marginBottom: '0.8rem', overflow: 'hidden'}}>
-
-        {/* Fila 1: búsqueda + fechas */}
-        <div style={{display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', padding: '0.75rem 1rem', borderBottom: '1px solid var(--color-border)'}}>
-          <div style={{flex: 1, position: 'relative', minWidth: '200px'}}>
-            <i className='bx bx-search' style={{position:'absolute', left:'10px', top:'50%', transform:'translateY(-50%)', color:'var(--color-text-secondary)', fontSize:'1rem'}}></i>
-            <input type="text" className="form-control" value={busqueda} onChange={e => setBusqueda(e.target.value)}
-              placeholder="Buscar placa, chofer, lote..."
-              style={{paddingLeft:'2.1rem', borderRadius:'8px', border:'1px solid var(--color-border)', fontSize:'0.82rem', height:'34px'}} />
-          </div>
-          <div style={{display:'flex', gap:'0.4rem', alignItems:'center'}}>
-            <span style={{fontSize:'0.75rem', color:'var(--color-text-secondary)', whiteSpace:'nowrap'}}>Del</span>
-            <input type="date" className="form-control" value={fechaDesde} onChange={e => setFechaDesde(e.target.value)}
-              style={{fontSize:'0.8rem', padding:'0.3rem 0.5rem', width:'138px', borderRadius:'8px', border:'1px solid var(--color-border)', height:'34px'}} />
-            <span style={{fontSize:'0.75rem', color:'var(--color-text-secondary)'}}>al</span>
-            <input type="date" className="form-control" value={fechaHasta} onChange={e => setFechaHasta(e.target.value)}
-              style={{fontSize:'0.8rem', padding:'0.3rem 0.5rem', width:'138px', borderRadius:'8px', border:'1px solid var(--color-border)', height:'34px'}} />
-            {(fechaDesde || fechaHasta) && (
-              <button onClick={() => { setFechaDesde(''); setFechaHasta('') }}
-                style={{background:'var(--color-bg-light)', border:'none', borderRadius:'6px', color:'#dc3545', cursor:'pointer', padding:'0.3rem 0.5rem', fontSize:'0.85rem', lineHeight:1}}>
-                <i className='bx bx-x'></i>
-              </button>
-            )}
-          </div>
+      {/* Filtro unificado (FiltrosCompactos): se escribe en la caja para buscar en TODOS los datos;
+          el resto de filtros se despliega al hacer clic */}
+      <div className="filters-container">
+        <input hidden data-busqueda-principal value={busqueda} onChange={e => setBusqueda(e.target.value)}
+          placeholder="Buscar N° ficha, placa, chofer, lote, producto, variedad… (clic en la flecha para más filtros)" />
+        <div className="filtro-campo">
+          <label htmlFor="rc-desde">Desde</label>
+          <input id="rc-desde" type="date" value={fechaDesde} onChange={e => setFechaDesde(e.target.value)} />
         </div>
-
-        {/* Fila 2: filtros desplegables */}
-        <div style={{display:'flex', alignItems:'center', gap:'0.5rem', padding:'0.6rem 1rem'}}>
-          <span style={{fontSize:'0.72rem', color:'var(--color-text-secondary)', fontWeight:600, letterSpacing:'0.03em', textTransform:'uppercase', whiteSpace:'nowrap', flexShrink:0}}>
-            <i className='bx bx-filter-alt' style={{verticalAlign:'middle', marginRight:'3px'}}></i>Filtrar
-          </span>
-
-          {[
-            { label: 'Empresa', icon: 'bx-building', value: filtroEmpresa, set: setFiltroEmpresa, opciones: opcionesEmpresa },
-            { label: 'Proyecto', icon: 'bx-map-pin', value: filtroProyecto, set: setFiltroProyecto, opciones: opcionesProyecto },
-            { label: 'Producto', icon: 'bx-leaf', value: filtroProducto, set: setFiltroProducto, opciones: opcionesProducto },
-            { label: 'Transporte', icon: 'bx-car', value: filtroTransporte, set: setFiltroTransporte, opciones: opcionesTransporte },
-            { label: 'Supervisor', icon: 'bx-user', value: filtroSupervisor, set: setFiltroSupervisor, opciones: opcionesSupervisor },
-          ].map(({ label, icon, value, set, opciones }) => (
-            <div key={label} style={{flex:1, display:'flex', alignItems:'center',
-              border: '1px solid ' + (value ? '#7b1fa2' : 'var(--color-bg-light)'),
-              borderRadius:'8px', background: value ? 'var(--color-bg-light)' : 'var(--color-bg-light)',
-              padding:'0 0.6rem 0 0.7rem', height:'34px', cursor:'pointer', transition:'all 0.15s', minWidth:0}}>
-              <i className={`bx ${icon}`} style={{fontSize:'0.85rem', color: value ? '#7b1fa2' : 'var(--color-border)', marginRight:'6px', flexShrink:0}}></i>
-              <select value={value} onChange={e => set(e.target.value)}
-                style={{flex:1, border:'none', background:'transparent', fontSize:'0.8rem', color: value ? '#7b1fa2' : 'var(--color-text-secondary)',
-                  fontWeight: value ? 600 : 400, cursor:'pointer', outline:'none', padding:0, minWidth:0,
-                  appearance:'none', WebkitAppearance:'none'}}>
-                <option value="">{label}</option>
-                {opciones.map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-              <i className='bx bx-chevron-down' style={{fontSize:'0.8rem', color:'var(--color-border)', marginLeft:'4px', pointerEvents:'none', flexShrink:0}}></i>
-            </div>
-          ))}
-
-          {(filtroEmpresa || filtroProyecto || filtroProducto || filtroTransporte || filtroSupervisor) && (
-            <button onClick={() => { setFiltroEmpresa(''); setFiltroProyecto(''); setFiltroProducto(''); setFiltroTransporte(''); setFiltroSupervisor('') }}
-              style={{height:'30px', background:'var(--color-bg-light)', border:'1px solid var(--color-border)', color:'#dc3545', borderRadius:'20px',
-                padding:'0 0.7rem', cursor:'pointer', fontSize:'0.75rem', display:'flex', alignItems:'center', gap:'3px'}}>
-              <i className='bx bx-x'></i> Limpiar
-            </button>
-          )}
-          <button onClick={fetchData} disabled={loading} style={{marginLeft:'auto', background:'var(--color-primary-soft)', border:'1px solid var(--color-border)', borderRadius:'8px', color:'var(--color-primary-texto)', cursor:'pointer', padding:'0.4rem 0.8rem', fontSize:'0.8rem', display:'flex', alignItems:'center', gap:'0.35rem', height:'34px', whiteSpace:'nowrap'}}>
-            <i className={`bx bx-refresh ${loading ? 'bx-spin' : ''}`}></i> Actualizar
-          </button>
+        <div className="filtro-campo">
+          <label htmlFor="rc-hasta">Hasta</label>
+          <input id="rc-hasta" type="date" value={fechaHasta} onChange={e => setFechaHasta(e.target.value)} />
         </div>
+        {[
+          ['Empresa', filtroEmpresa, setFiltroEmpresa, opcionesEmpresa],
+          ['Proyecto', filtroProyecto, setFiltroProyecto, opcionesProyecto],
+          ['Producto', filtroProducto, setFiltroProducto, opcionesProducto],
+          ['Transporte', filtroTransporte, setFiltroTransporte, opcionesTransporte],
+          ['Supervisor', filtroSupervisor, setFiltroSupervisor, opcionesSupervisor],
+        ].map(([etq, sel, set, ops]) => (
+          <div key={etq} className="filtro-campo">
+            <SelectorMultiple etiqueta={etq} disponibles={ops.map(o => ({ v: o }))} campoValor="v" campoLabel="v"
+              seleccionados={sel} onChange={set} />
+          </div>
+        ))}
+        <button type="button" className="btn" onClick={fetchData} disabled={loading}>
+          <i className={`bx bx-refresh ${loading ? 'bx-spin' : ''}`}></i> Actualizar
+        </button>
       </div>
 
       {/* Filtros de estado */}

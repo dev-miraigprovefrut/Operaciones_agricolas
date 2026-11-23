@@ -27,6 +27,8 @@ import { useModoColor } from './services/useModoColor'
 import { aplicarTema } from './utils/aplicarTema'
 import { cerrarSesion, esDominioDron, rutaBitacora } from './services/sesion'
 import './App.css'
+import FiltrosCompactos from './components/filtros/FiltrosCompactos.jsx'
+import './components/filtros/filtros.css'
 import { useUrlAyuda } from './utils/ayuda'
 
 // Modulo de una sola empresa (Nintanga): siempre se busca esta misma fila de
@@ -353,6 +355,8 @@ function App() {
                   <Route path="/configuraciones/version" element={<VersionPage />} />
                   <Route path="/configuraciones/ayuda" element={<AyudaPage />} />
                 </Routes>
+                {/* Filtro unificado (igual que Produccion Agricola y Mantenimiento) */}
+                <FiltrosCompactos />
               </main>
               <OfflineIndicator />
             </div>
