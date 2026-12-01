@@ -21,7 +21,7 @@ from ..auth import Usuario, requiere, requiere_admin, sesion_o_kiosko
 from ..clients import equipos, notificaciones, servicio
 from ..comun import TZ_ECUADOR, ahora_ecuador
 from ..config import settings
-from ..database import get_db, get_mant_db
+from ..database import get_db
 from .tablets import tablet_por_llave
 from ..models import Actividad, CheckList, Parametro, Registro, RegistroRevision, TractorFalla
 
@@ -65,25 +65,23 @@ def listar_drones(_: Usuario = Depends(_kiosko)):
     return equipos.drones()
 
 
-def _horas(mant: Session | None, tractor_id: str):
-    if mant is None:
-        return None
-    fila = mant.execute(text("SELECT tractor_id, marca_modelo, horas_actuales, estado FROM ot_equipo_horas "
-                             "WHERE tractor_id = :t"), {"t": tractor_id}).fetchone()
-    if fila:
-        return fila
-    # 'CASE-110 A-026' (como lo arma la app) vs 'CASE-110A-026' (Mantenimiento): solo letras y numeros
-    return mant.execute(text("SELECT tractor_id, marca_modelo, horas_actuales, estado FROM ot_equipo_horas "
-                             "WHERE regexp_replace(upper(tractor_id), '[^A-Z0-9]', '', 'g') = :c LIMIT 1"),
-                        {"c": "".join(ch for ch in tractor_id.upper() if ch.isalnum())}).fetchone()
+def _horas(tractor_id: str) -> Optional[dict]:
+    """Horometro del equipo segun la API de Mantenimiento (antes se leia su base vieja,
+    que se elimino el 2026-12-01). 'CASE-110 A-026' y 'CASE-110A-026' son el mismo equipo."""
+    buscado = _clave(tractor_id)
+    for e in _equipos_mant():
+        if _clave(e.get("tractor_id")) == buscado:
+            return e
+    return None
 
 
 @router.get("/equipo-horas/{tractor_id}")
-def equipo_horas(tractor_id: str, mant: Session = Depends(get_mant_db), _: Usuario = Depends(_kiosko)):
-    row = _horas(mant, tractor_id)
-    if not row:
+def equipo_horas(tractor_id: str, _: Usuario = Depends(_kiosko)):
+    e = _horas(tractor_id)
+    if not e:
         raise HTTPException(404, f"No se encontraron horas para tractor: {tractor_id}")
-    return {"tractor_id": row[0], "marca_modelo": row[1], "horas_actuales": row[2], "estado": row[3]}
+    return {"tractor_id": e.get("tractor_id"), "marca_modelo": e.get("marca_modelo"),
+            "horas_actuales": e.get("horas_actuales"), "estado": e.get("estado")}
 
 
 # --------------------------------------------------------------- telemetria
@@ -315,8 +313,7 @@ def listar_checks(db: Session = Depends(get_db), _: Usuario = Depends(_kiosko)):
 
 
 @router.post("/checks", response_model=CheckListOut)
-def crear_check(check: CheckListIn, db: Session = Depends(get_db), mant: Session = Depends(get_mant_db),
-                user: Usuario = Depends(_kiosko)):
+def crear_check(check: CheckListIn, db: Session = Depends(get_db), user: Usuario = Depends(_kiosko)):
     # El tractor llega como "MARCA MODELO - NUM" (ej. "CASE JX100 - 029"); en
     # Mantenimiento/DynamoDB se identifica como "CASE-JX100-029".
     horometro = check.horometro_inicial
@@ -324,16 +321,16 @@ def crear_check(check: CheckListIn, db: Session = Depends(get_db), mant: Session
         partes = (check.tractor or "").split(" - ")
         if len(partes) == 2:
             tractor_id = f"{partes[0].strip().replace(' ', '-')}-{partes[1].strip()}"
-            row = _horas(mant, tractor_id)
-            if row and row[2] is not None:
-                horometro = float(row[2])
+            eq = _horas(tractor_id)
+            if eq and eq.get("horas_actuales") is not None:
+                horometro = float(eq["horas_actuales"])
             if horometro is not None:
                 try:
                     equipos.actualizar_horometro(f"TRACTOR#{tractor_id}", horometro)
                 except Exception as e:  # noqa: BLE001
                     logger.warning("No se pudo actualizar DynamoDB: %s", e)
     except Exception as e:  # noqa: BLE001
-        logger.warning("Error consultando ot_equipo_horas: %s", e)
+        logger.warning("Error consultando el horometro en Mantenimiento: %s", e)
 
     if check.estado == "Activo":
         db.query(CheckList).filter(CheckList.tractor == check.tractor, CheckList.estado == "Activo") \

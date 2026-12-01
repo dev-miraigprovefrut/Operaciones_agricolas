@@ -52,7 +52,7 @@
         },
         {
           "name": "MANTENIMIENTO_API_URL",
-          "value": "https://manntgbk.miraigprovefrut.com"
+          "value": "https://mantenimientobk.miraigprovefrut.com"
         },
         {
           "name": "AWS_REGION",
@@ -69,22 +69,6 @@
         {
           "name": "DDB_CATALOGO_APEROS",
           "value": "CatalogoAperos"
-        },
-        {
-          "name": "POSTGRES_DB",
-          "value": "mantenimiento_nintanga"
-        },
-        {
-          "name": "POSTGRES_PORT",
-          "value": "5432"
-        },
-        {
-          "name": "POSTGRES_USER",
-          "value": "postgres"
-        },
-        {
-          "name": "POSTGRES_SSLMODE",
-          "value": "require"
         },
         {
           "name": "DB_INFORMIX_HOST",
@@ -143,14 +127,6 @@
         {
           "name": "DB_INFORMIX_PASSWORD",
           "valueFrom": "arn:aws:secretsmanager:us-east-1:892302937756:secret:operaciones-agricolas/app-9ZoieL:DB_INFORMIX_PASSWORD::"
-        },
-        {
-          "name": "POSTGRES_HOST",
-          "valueFrom": "arn:aws:secretsmanager:us-east-1:892302937756:secret:mantenimiento/postgres-credentials-3lJAMD:host::"
-        },
-        {
-          "name": "POSTGRES_PASSWORD",
-          "valueFrom": "arn:aws:secretsmanager:us-east-1:892302937756:secret:mantenimiento/postgres-credentials-3lJAMD:password::"
         },
         {
           "name": "DB_USER",

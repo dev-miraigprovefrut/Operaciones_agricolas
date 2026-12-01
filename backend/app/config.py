@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     API_ACTIVOS_URL: str = "https://activosbk.miraigprovefrut.com"
     API_EMPRESAS_URL: str = "https://empresasbk.miraigprovefrut.com"
     NOTIFY_URL: str = "https://notify.miraigprovefrut.com"
-    MANTENIMIENTO_API_URL: str = "https://manntgbk.miraigprovefrut.com"
+    MANTENIMIENTO_API_URL: str = "https://mantenimientobk.miraigprovefrut.com"
     MODULO_CLAVE: str = "operagricola"
     TIMEOUT_SERVICIOS: float = 8.0
     # Quienes reciben el aviso de fallas del checklist (logins del HUB, coma)
@@ -73,15 +73,6 @@ class Settings(BaseSettings):
     S3_BUCKET: str = "operacionesagricolas"
     DDB_CATALOGO_TRACTORES: str = "CatalogoTractores"
     DDB_CATALOGO_APEROS: str = "CatalogoAperos"
-
-    # Base de Mantenimiento: SOLO lectura de ot_equipo_horas (horometro) hasta
-    # que el catalogo de Activos/Mantenimiento lo exponga por API.
-    POSTGRES_HOST: str = ""
-    POSTGRES_PORT: int = 5432
-    POSTGRES_DB: str = ""
-    POSTGRES_USER: str = ""
-    POSTGRES_PASSWORD: str = ""
-    POSTGRES_SSLMODE: str = "require"
 
     # Sync con Informix (fichas de cosecha y lotes) dentro del proceso web.
     # APAGADO por defecto: solo una instancia debe correrlo (el sistema viejo
@@ -103,13 +94,6 @@ class Settings(BaseSettings):
     def database_url(self) -> str:
         return (f"postgresql+psycopg://{self.DB_USER}:{self.DB_PASSWORD}"
                 f"@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?sslmode={self.DB_SSLMODE}")
-
-    @property
-    def mantenimiento_url(self) -> str | None:
-        if not self.POSTGRES_HOST:
-            return None
-        return (f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-                f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}?sslmode={self.POSTGRES_SSLMODE}")
 
     @property
     def cors_origins(self) -> list[str]:
