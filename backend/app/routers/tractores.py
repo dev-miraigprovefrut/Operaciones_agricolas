@@ -17,7 +17,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from ..auth import Usuario, requiere, requiere_admin, sesion_o_kiosko
+from ..auth import Usuario, nombre_desde_usuario, requiere, requiere_admin, sesion_o_kiosko
 from ..clients import equipos, notificaciones, servicio
 from ..comun import TZ_ECUADOR, ahora_ecuador
 from ..config import settings
@@ -490,7 +490,8 @@ def _operador(user: Usuario, pedido: str | None) -> str | None:
     el suyo."""
     if _gestor(user):
         return pedido
-    return user.nombre or pedido
+    # sesiones abiertas cuando Personas no respondia traen el usuario como nombre
+    return nombre_desde_usuario(user.nombre or pedido)
 
 
 def _es_mio(user: Usuario, r: Registro) -> bool:

@@ -138,6 +138,20 @@ def formatear_nombre_tractorista(nombre_legal: str) -> str:
     return (nombre_legal or "").strip().title()
 
 
+def nombre_desde_usuario(valor: str | None) -> str | None:
+    """'david.gamboy' -> 'David Gamboy' (mismo formato que formatear_nombre_tractorista).
+
+    2026-12-02: si Personas no respondia al entrar, la sesion quedaba con el USUARIO
+    como nombre y todos sus registros se guardaban como 'david.gamboy' (139 registros
+    del 18-nov al 2-dic): en el reporte salia como otro operador. Solo cambia valores
+    con forma de usuario (con punto y sin espacios); un nombre normal queda igual."""
+    v = (valor or "").strip()
+    if not v or " " in v or "." not in v:
+        return valor
+    partes = [p for p in v.split(".") if p]
+    return " ".join(p.capitalize() for p in partes) if partes else valor
+
+
 def emitir_sesion_tractorista(response: Response, t: Tractorista, nombre: str, id_dispositivo: int | None = None,
                               id_tablet: int | None = None) -> str:
     """Pone la cookie de sesion y devuelve el token (el kiosko de la Raspberry

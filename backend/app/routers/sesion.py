@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..auth import (PESTANAS, Usuario, cerrar_sesion_tractorista, emitir_sesion_tractorista,
-                    formatear_nombre_tractorista, get_current_user)
+                    formatear_nombre_tractorista, get_current_user, nombre_desde_usuario)
 from ..models import TractoristaDispositivo
 from .tablets import marcar_uso, tablet_por_llave
 from ..clients import personas
@@ -84,7 +84,10 @@ def _nombre(t: Tractorista) -> str:
         p = personas.lote([t.id_persona]).get(t.id_persona)
     except personas.PersonasError:
         p = None
-    return formatear_nombre_tractorista(personas.nombre_legal(p)) if p else (t.username or t.cedula)
+    if p:
+        return formatear_nombre_tractorista(personas.nombre_legal(p))
+    # Personas no respondio: 'david.gamboy' -> 'David Gamboy' (no el usuario tal cual)
+    return nombre_desde_usuario(t.username) or t.cedula
 
 
 def _activo(t: Tractorista | None) -> Tractorista:
