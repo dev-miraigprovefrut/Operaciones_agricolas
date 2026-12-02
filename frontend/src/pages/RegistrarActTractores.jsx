@@ -215,11 +215,21 @@ function RegistrarActTractores({ equipo = 'Tractores' }) {
           lista = todas.filter(f => String(f.ocult) === ocult)
         }
         if (!vivo) return
+        // Semana ISO (anio, semana) de una fecha
+        const semanaIso = (d) => {
+          const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+          t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7))
+          return [t.getUTCFullYear(), Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7)]
+        }
+        const hoy = new Date()
+        const [, semana] = semanaIso(hoy)
+        // 2026-12-02: sin señal, la copia guardada en el celular puede ser de semanas anteriores
+        // (mostraba la ficha de la semana 47 en la 49). Solo se ofrecen fichas de la semana pasada,
+        // la actual y la siguiente -- lo mismo que devuelve el servidor con señal.
+        const vigentes = new Set([-7, 0, 7].map(dd => semanaIso(new Date(hoy.getTime() + dd * 86400000)).join('-')))
+        lista = lista.filter(f => vigentes.has(`${f.anio}-${f.semana}`))
         setFichas(lista)
         // Preferir: la que ya aplica este equipo, la semana actual, herbicida si la subactividad lo dice, no aplicadas
-        const d = new Date(); const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
-        t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7))
-        const semana = Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7)
         const acamp = /HERBICID/i.test(formData.subactividad || '') ? 83 : 93
         const puntaje = f => (f.estado_aplicacion === 'EN_CURSO' && f.tractor === formData.tractor ? 1000 : 0)
           + (f.semana === semana ? 100 : 0) + (f.cod_acamp === acamp ? 10 : 0) + (f.estado_aplicacion === 'PENDIENTE' ? 1 : 0)
