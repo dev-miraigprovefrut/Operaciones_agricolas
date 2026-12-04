@@ -104,7 +104,7 @@ def _usuario_hub(token: str) -> Usuario:
         empresa=p.get("empresa_nombre") or "", jefe=p.get("jefe") or "",
         exp=p.get("exp"), es_admin=bool(permisos.get("es_admin")),
         pestanas=[x for x in (permisos.get("pestanas") or []) if x in PESTANAS],
-        id_persona=(datos or {}).get("id_persona"),
+        id_persona=(datos or {}).get("id_persona") or p.get("id_persona"),
     )
 
 

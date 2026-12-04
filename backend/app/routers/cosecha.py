@@ -229,8 +229,15 @@ def _sin_peso_ot(db: Session, id_t: int | None = None, id_producto: int | None =
 
 
 def _id_supervisor_de(db: Session, user: Usuario) -> int | None:
-    """Registro de supervisor del usuario: por cedula (maestro Personas); si no
-    hay, por nombre (como antes)."""
+    """Registro de supervisor del usuario: por id_persona (lo trae la sesion, sin llamar a nadie);
+    si no, por cedula (maestro Personas); si no, por nombre (como antes).
+    4-dic-2026: solo cedula/nombre fallaba cuando Personas no respondia y el nombre de la sesion
+    ('Milton Quimbiamba') no era el del registro ('Santiago Quimbiamba'): se le perdian las fichas."""
+    if user.id_persona:
+        r = db.execute(text("SELECT id_supervisor FROM supervisor WHERE estado = 'ACTIVO' AND id_persona = :p"),
+                       {"p": int(user.id_persona)}).fetchone()
+        if r:
+            return r[0]
     ced = cedula_de(user)
     if ced:
         r = db.execute(text("SELECT id_supervisor FROM supervisor WHERE estado = 'ACTIVO' AND cedula = :c"),
