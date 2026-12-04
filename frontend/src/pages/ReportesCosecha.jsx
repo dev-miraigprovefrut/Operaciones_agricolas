@@ -109,9 +109,16 @@ function ReportesCosecha() {
     // Busca en TODOS los datos de la ficha y de sus productos (N° ficha, placa, chofer, lote...).
     // Varias palabras: deben estar todas.
     const terminos = sinTildes(busqueda).split(/\s+/).filter(Boolean)
+    // Sin guiones/espacios ni ceros a la izquierda: "HCE-0113" = "HCE0113", guía "00100339" = "100339"
     const matchBusqueda = !terminos.length || (() => {
       const txt = textoBusqueda(f)
-      return terminos.every(t => txt.includes(t))
+      const compacto = txt.replace(/[^a-z0-9]/g, '')
+      return terminos.every(t => {
+        if (txt.includes(t)) return true
+        const tc = t.replace(/[^a-z0-9]/g, '')
+        const sinCeros = /^\d+$/.test(tc) ? tc.replace(/^0+(?=\d)/, '') : tc
+        return !!sinCeros && compacto.includes(sinCeros)
+      })
     })()
     let matchEstado = true
     if (filtroEstado !== 'Todos') {
@@ -700,7 +707,7 @@ function ReportesCosecha() {
           el resto de filtros se despliega al hacer clic */}
       <div className="filters-container">
         <input hidden data-busqueda-principal value={busqueda} onChange={e => setBusqueda(e.target.value)}
-          placeholder="Buscar N° ficha, placa, chofer, lote, producto, variedad… (clic en la flecha para más filtros)" />
+          placeholder="Buscar N° guía, N° registro (COS), placa, lote, chofer, producto… (clic en la flecha para más filtros)" />
         <div className="filtro-campo">
           <label htmlFor="rc-desde">Desde</label>
           <input id="rc-desde" type="date" value={fechaDesde} onChange={e => setFechaDesde(e.target.value)} />
