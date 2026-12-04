@@ -8,6 +8,7 @@ Misma logica que el sync anterior, sobre las tablas nuevas.
 """
 import logging
 import re
+import unicodedata
 from datetime import datetime, timedelta
 
 import psycopg
@@ -64,7 +65,11 @@ def _consultar_informix(fechas: list[str]):
                saedmov.dmov_can_dmov, saeminv.minv_hor_minv,
                (SELECT saeempl.empl_ape_nomb FROM saeempl
                  WHERE saeempl.empl_cod_empl = saeminv.minv_cod_empl
-                   AND saeempl.empl_cod_empr = saeminv.minv_cod_empr) registrador
+                   AND saeempl.empl_cod_empr = saeminv.minv_cod_empr) registrador,
+               (SELECT saetrans.trans_nom_trans FROM saetrans
+                 WHERE saetrans.trans_cod_trans = saeminv.minv_cod_trans
+                   AND saetrans.trans_cod_empr = saeminv.minv_cod_empr) transportista,
+               saeminv.minv_num_bins
           FROM saedmov, saeminv
          WHERE saeminv.minv_num_comp = saedmov.dmov_num_comp
            AND saeminv.minv_cod_empr = saedmov.dmov_cod_empr
@@ -85,6 +90,11 @@ def _consultar_informix(fechas: list[str]):
             peso = float(row[4]) if row[4] else 0.0
             hora_ing = parse_hora(row[5]) if len(row) > 5 else ""
             registrador = (row[6] or "").strip() if len(row) > 6 else ""
+            transportista = (row[7] or "").strip() if len(row) > 7 else ""
+            try:
+                bins = float(row[8]) if len(row) > 8 and row[8] else 0.0
+            except ValueError:
+                bins = 0.0
             fmov_iso = fecha_iso
             for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
                 try:
@@ -94,8 +104,54 @@ def _consultar_informix(fechas: list[str]):
                     pass
             infx_data[num_sec] = (fmov_iso, hora_ing, registrador)
             infx_grupos.setdefault((ocult, EMPRESA_MAP.get(cod_empr, cod_empr), fecha_iso), []).append(
-                (num_sec, peso, hora_ing, registrador))
+                (num_sec, peso, hora_ing, registrador, transportista, bins))
     return infx_data, infx_grupos
+
+
+def _palabras(nombre) -> set:
+    s = unicodedata.normalize("NFKD", str(nombre or "").upper())
+    s = "".join(ch for ch in s if not unicodedata.combining(ch)).replace(".", " ")
+    return {w for w in s.split() if len(w) > 2}
+
+
+def parecido(chofer, transportista) -> int:
+    """Cuanto se parece el chofer de la ficha de MirAI al transportista de la ficha de planta
+    (saetrans): palabras del nombre en comun. 0 = no es el mismo. Nombres completos (4
+    palabras) deben compartir 3 ('CANDO JACOME JOSE NICOLAS' no es 'Tandalla Cando Jose
+    Adrian'); si uno trae 2 o 3 palabras bastan 2 ('SANTO EDISON' ~ 'SANTO REMACHE EDISON')."""
+    a, b = _palabras(chofer), _palabras(transportista)
+    n, m = len(a & b), min(len(a), len(b))
+    minimo = 1 if m <= 1 else (2 if m <= 3 else 3)
+    return n if n >= minimo else 0
+
+
+def emparejar(productos: list, libres: list) -> list:
+    """productos: [(prod_id, t_id, chofer, bines)] de un lote/empresa/fecha; libres: fichas de
+    planta sin usar. Cada producto toma la ficha de SU transportista: primero los pares con mas
+    palabras del nombre en comun (asi 'Cando Jacome Jose Nicolas' no toma la de 'Tandalla
+    Cando Jose Adrian'), luego los bines mas parecidos.
+    4-dic-2026: antes se repartian en orden de creacion y, si los camiones llegaban en otro
+    orden, las fichas quedaban cruzadas entre camiones. Si la planta no trae transportista se
+    reparte como antes; si lo trae y no coincide, el producto espera (no se adivina)."""
+    pares = []
+    for prod_id, t_id, chofer, bines in productos:
+        for e in libres:
+            s = parecido(chofer, e[4]) if e[4] else 0
+            if s:
+                pares.append((-s, abs((e[5] or 0) - float(bines or 0)), e[0], prod_id, t_id, e))
+    pares.sort(key=lambda x: x[:4])
+    out, usados, asignados = [], set(), set()
+    for _s, _d, sec, prod_id, t_id, e in pares:
+        if sec in usados or prod_id in asignados:
+            continue
+        out.append((prod_id, t_id, e))
+        usados.add(sec)
+        asignados.add(prod_id)
+    sin_trans = [e for e in libres if e[0] not in usados and not e[4]]
+    for prod_id, t_id, _chofer, _bines in productos:
+        if prod_id not in asignados and sin_trans:
+            out.append((prod_id, t_id, sin_trans.pop(0)))
+    return out
 
 
 def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
@@ -110,7 +166,7 @@ def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
     with conectar() as conn, conn.cursor() as cur:
         cur.execute(f"""
             SELECT t.id_cosecha_transporte, t.placa, t.propietario, t.fecha_creacion::date,
-                   p.id_cosecha, p.orden_cultivo, p.num_ficha, p.lote
+                   p.id_cosecha, p.orden_cultivo, p.num_ficha, p.lote, t.nombre_chofer, p.cantidad
             FROM cosecha_transporte t JOIN cosecha p ON p.id_cosecha_transporte = t.id_cosecha_transporte
             WHERE t.estado = ANY(%s) {filtro_id} {filtro_edad}
               -- camiones con pesos del sistema OT (tabla pesaje): los maneja OT, no Informix
@@ -131,22 +187,26 @@ def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
         grupos = {}
         for r in modulo:
             if not str(r[6] or "").strip():
-                grupos.setdefault(((r[5] or "").strip(), (r[2] or "").strip().upper(), str(r[3])), []).append((r[4], r[0]))
+                grupos.setdefault(((r[5] or "").strip(), (r[2] or "").strip().upper(), str(r[3])), []).append(
+                    (r[4], r[0], r[8], r[9]))
         p1 = 0
         for (ocult, empresa, fecha), lista in grupos.items():
             # Ingresos libres y YA pesados (los de 0 kg se saltan: antes uno sin
-            # pesar bloqueaba a los siguientes y la ficha nunca se cerraba)
+            # pesar bloqueaba a los siguientes y la ficha nunca se cerraba).
+            # Se prueba cada dia (mismo, siguiente, anterior...) hasta emparejar.
             f = datetime.strptime(fecha, "%Y-%m-%d")
-            infx = []
+            pares, pendientes = [], list(lista)
             for o in OFFSETS:
+                if not pendientes:
+                    break
                 alt = (ocult, empresa, (f + timedelta(days=o)).strftime("%Y-%m-%d"))
-                infx = [e for e in infx_grupos.get(alt, []) if e[0] not in usados and e[1] > 0]
-                if infx:
-                    break
-            for i, (prod_id, t_id) in enumerate(lista):
-                if i >= len(infx):
-                    break
-                num_sec, peso, hora_ing, registrador = infx[i]
+                libres = [e for e in infx_grupos.get(alt, []) if e[0] not in usados and e[1] > 0]
+                nuevos = emparejar(pendientes, libres)
+                pares += nuevos
+                usados.update(e[0] for _, _, e in nuevos)
+                hechos_p = {p for p, _, _ in nuevos}
+                pendientes = [x for x in pendientes if x[0] not in hechos_p]
+            for prod_id, t_id, (num_sec, peso, hora_ing, registrador, _trans, _bins) in pares:
                 cur.execute("UPDATE cosecha SET num_ficha = %s, peso = %s WHERE id_cosecha = %s", (num_sec, peso, prod_id))
                 usados.add(num_sec)
                 cur.execute("""UPDATE cosecha_transporte SET hora_ingreso = COALESCE(NULLIF(%s, ''), hora_ingreso),
