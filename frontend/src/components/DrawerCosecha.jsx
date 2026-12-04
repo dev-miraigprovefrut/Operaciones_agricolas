@@ -21,6 +21,7 @@ export function parseFotos(raw) {
 }
 
 function DrawerCosecha({ open, onClose, ficha, onSaved }) {
+  const agregandoRef = useRef(false)
   // Fetch con soporte offline: intenta enviar, si falla guarda en cola
   const offlineFetch = async (url, options, descripcion) => {
     try {
@@ -258,12 +259,27 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
   const esProductoOrganico = (prod) => { const p = (prod || '').toUpperCase(); return p.includes('ORGANIC') || p.includes('ORGÁNIC'); }
 
   const agregarProducto = async () => {
+    // Doble toque: el segundo llegaba antes de actualizar la lista y el mismo lote entraba
+    // dos veces (y se pasaba de los 30 bines)
+    if (agregandoRef.current) return
+    agregandoRef.current = true
+    try { await agregarProductoUnaVez() } finally { agregandoRef.current = false }
+  }
+
+  const agregarProductoUnaVez = async () => {
     if (!productoTemp.ordenCultivo || !productoTemp.cantidad) return
     const cant = parseInt(productoTemp.cantidad) || 0
     if (cant <= 0) return
 
     // No mezclar orgánico con convencional
     const productosExistentes = productos.filter(p => !productoTemp.editandoId || p.id !== productoTemp.editandoId)
+
+    // El mismo lote dos veces en un camion es OTRO VIAJE: va en otra ficha (antes se
+    // sumaba dos veces o se juntaba con el anterior)
+    if (productosExistentes.some(p => p.ordenCultivo === productoTemp.ordenCultivo)) {
+      Swal.fire('Lote repetido', `El lote ${productoTemp.lote || productoTemp.ordenCultivo} ya está en este camión. Si es otro viaje, cree una ficha nueva para el camión.`, 'warning')
+      return
+    }
     if (productosExistentes.length > 0) {
       const existenteEsOrganico = productosExistentes.some(p => esProductoOrganico(p.producto))
       const nuevoEsOrganico = esProductoOrganico(productoTemp.producto)
