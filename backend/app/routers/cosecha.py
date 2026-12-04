@@ -672,6 +672,29 @@ def cambiar_estado(id_transp: int, data: dict, db: Session = Depends(get_db), us
     return {"ok": True, "estado": nuevo}
 
 
+@router.post("/cosecha-transp/{id_transp}/restaurar")
+def restaurar_ficha(id_transp: int, db: Session = Depends(get_db), user: Usuario = Depends(ESCRIBIR)):
+    """Deshace una eliminacion: la ficha vuelve al estado que tenia antes de
+    eliminarla (segun la auditoria). Puede quien podia eliminarla: un gestor
+    cualquier ficha, un supervisor las suyas."""
+    f = _ficha_propia(db, user, id_transp)
+    if f["estado"] != "Eliminado":
+        raise HTTPException(409, f"La ficha está {f['estado']}: no está eliminada")
+    previo = db.execute(text("""SELECT antes->>'estado' FROM cosecha_auditoria
+        WHERE id_cosecha_transporte = :id AND accion = 'ESTADO' AND despues->>'estado' = 'Eliminado'
+        ORDER BY id_auditoria DESC LIMIT 1"""), {"id": id_transp}).scalar()
+    if previo not in ("Activo", "Enviado", "Recibido", "Desactivado"):
+        # eliminada por la limpieza nocturna o antes de la auditoria
+        salio = db.execute(text("SELECT fecha_salida IS NOT NULL FROM cosecha_transporte WHERE id_cosecha_transporte = :id"),
+                           {"id": id_transp}).scalar()
+        previo = "Enviado" if salio else "Activo"
+    db.execute(text("UPDATE cosecha_transporte SET estado = :e WHERE id_cosecha_transporte = :id"),
+               {"e": previo, "id": id_transp})
+    _auditar(db, id_transp, "RESTAURAR", user, antes={"estado": "Eliminado"}, despues={"estado": previo})
+    db.commit()
+    return {"ok": True, "estado": previo}
+
+
 @router.patch("/cosecha-transp/{id_transp}/fecha-salida")
 def poner_fecha_salida(id_transp: int, data: dict, db: Session = Depends(get_db), user: Usuario = Depends(ESCRIBIR)):
     fecha = data.get("fecha_salida", "")

@@ -276,6 +276,33 @@ function ReportesCosecha() {
     return camionCambio || prodsCambio
   }
 
+  const handleRestaurar = async () => {
+    if (!fichaEditar) return
+    const conf = await Swal.fire({
+      title: '¿Restaurar ficha?',
+      text: `La ficha ${fichaEditar.placa} vuelve al estado que tenía antes de eliminarla y aparece otra vez en los reportes.`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, restaurar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#28a745'
+    })
+    if (!conf.isConfirmed) return
+    try {
+      const res = await fetch(`${API_URL}/api/cosecha-transp/${fichaEditar.id}/restaurar`, { method: 'POST' })
+      const d = await res.json().catch(() => ({}))
+      if (res.ok) {
+        Swal.fire('Restaurada', `La ficha quedó ${d.estado || 'activa'}`, 'success')
+        cerrarDrawer()
+        fetchData()
+      } else {
+        Swal.fire('Error', d.detail || 'No se pudo restaurar la ficha', 'error')
+      }
+    } catch {
+      Swal.fire('Error', 'Error de conexión', 'error')
+    }
+  }
+
   const handleEliminar = async () => {
     if (!fichaEditar) return
     const conf = await Swal.fire({
@@ -925,9 +952,15 @@ function ReportesCosecha() {
                 <button onClick={() => { if (fichaIframeRef.current) fichaIframeRef.current.contentWindow.print() }} style={{background: '#7b1fa2', color: 'white', border: 'none', borderRadius: '6px', padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem'}}>
                   <i className='bx bx-printer'></i> <span className="col-ocultar-movil">Imprimir</span>
                 </button>
-                <button onClick={handleEliminar} style={{background: '#dc3545', color: 'white', border: 'none', borderRadius: '6px', padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem'}}>
-                  <i className='bx bx-trash'></i> <span className="col-ocultar-movil">Eliminar</span>
-                </button>
+                {fichaEditar.estado === 'Eliminado' ? (
+                  <button onClick={handleRestaurar} style={{background: '#28a745', color: 'white', border: 'none', borderRadius: '6px', padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem'}}>
+                    <i className='bx bx-undo'></i> <span className="col-ocultar-movil">Restaurar</span>
+                  </button>
+                ) : (
+                  <button onClick={handleEliminar} style={{background: '#dc3545', color: 'white', border: 'none', borderRadius: '6px', padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem'}}>
+                    <i className='bx bx-trash'></i> <span className="col-ocultar-movil">Eliminar</span>
+                  </button>
+                )}
                 <button onClick={cerrarDrawer} style={{background: 'var(--color-bg-light)', border: 'none', borderRadius: '6px', padding: '0.4rem 0.7rem', cursor: 'pointer', fontSize: '1rem', color: 'var(--color-text-secondary)'}}>
                   <i className='bx bx-x'></i>
                 </button>
