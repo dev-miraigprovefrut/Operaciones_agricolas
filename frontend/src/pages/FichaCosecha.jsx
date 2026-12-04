@@ -137,36 +137,43 @@ function FichaCosecha() {
                 // Transporte/Dueño/Supervisor quedaba pegado arriba, dando
                 // la impresion de que solo la primera fila del grupo le
                 // pertenecia y las demas eran de otra ficha suelta.
-                const fondoGrupo = grupo.fichas.length > 1 && gIdx % 2 === 1 ? 'var(--color-bg-light)' : undefined
+                // Cada ficha (producto con su N. de ficha) en SU fila: antes un camion con
+                // varias salia en una sola fila con los lotes unidos y los bines sumados
+                const filas = grupo.fichas.flatMap(ficha => {
+                  const prods = (ficha.productos || []).length ? ficha.productos : [null]
+                  return prods.map((p, pIdx) => ({ ficha, p, pIdx }))
+                })
+                const fondoGrupo = filas.length > 1 && gIdx % 2 === 1 ? 'var(--color-bg-light)' : undefined
                 const comunResaltado = grupoHover === grupo.clave
-                return grupo.fichas.map((ficha, idx) => {
+                return filas.map(({ ficha, p, pIdx }, idx) => {
                   const filaResaltada = filaHoverId === claveFicha(ficha)
                   // Lleno y sin enviar: titila en rojo hasta que el supervisor lo envie
                   const sinEnviar = ficha.estado === 'Activo' && (ficha.productos || []).length > 0
                   const claseCelda = sinEnviar && !filaResaltada ? 'celda-sin-enviar' : undefined
                   return (
-                  <tr key={claveFicha(ficha)} className="clickeable" onClick={() => seleccionarFicha(ficha)}
+                  <tr key={`${claveFicha(ficha)}-${pIdx}`} className="clickeable" onClick={() => seleccionarFicha(ficha)}
                     onMouseEnter={() => { setGrupoHover(grupo.clave); setFilaHoverId(claveFicha(ficha)) }}
                     onMouseLeave={() => { setGrupoHover(null); setFilaHoverId(null) }}
                     style={idx > 0 ? {borderTop: 'none'} : undefined}>
                     {idx === 0 && <>
-                      <td rowSpan={grupo.fichas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}><strong>{ficha.placa || '-'}</strong></td>
-                      <td className="col-ocultar-movil" rowSpan={grupo.fichas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}>{formatNombre(ficha.nombre_chofer)}</td>
-                      <td className="col-ocultar-movil" rowSpan={grupo.fichas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}>{ficha.propietario || '-'}</td>
-                      <td className="col-ocultar-movil" rowSpan={grupo.fichas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}>
+                      <td rowSpan={filas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}><strong>{ficha.placa || '-'}</strong></td>
+                      <td className="col-ocultar-movil" rowSpan={filas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}>{formatNombre(ficha.nombre_chofer)}</td>
+                      <td className="col-ocultar-movil" rowSpan={filas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}>{ficha.propietario || '-'}</td>
+                      <td className="col-ocultar-movil" rowSpan={filas.length} style={{verticalAlign: 'middle', background: comunResaltado ? 'var(--color-bg-light)' : fondoGrupo}}>
                         {ficha.supervisor_nombre || (ficha.productos || [])[0]?.responsable || '-'}
                         {(ficha.productos || [])[0]?.centro_costos && (
                           <div style={{fontSize: '0.7rem', color: 'var(--color-text-secondary)'}}>{ficha.productos[0].centro_costos}</div>
                         )}
                       </td>
                     </>}
-                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{ficha.productos?.map(p => p.lote).filter(Boolean).join(', ') || '-'}
-                      {sinEnviar && <div style={{fontSize: '0.68rem', color: '#dc3545', fontWeight: 700}}><i className='bx bx-error-circle'></i> Sin enviar</div>}
-                      {ficha._local && <div style={{fontSize: '0.68rem', color: '#e67e22', fontWeight: 600}} title="Guardada en el celular, se envía al haber señal"><i className='bx bx-time-five'></i> Por sincronizar</div>}
+                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{p?.lote || '-'}
+                      {p?.num_ficha && <div style={{fontSize: '0.68rem', color: 'var(--color-text-secondary)'}}>Ficha {p.num_ficha}</div>}
+                      {pIdx === 0 && sinEnviar && <div style={{fontSize: '0.68rem', color: '#dc3545', fontWeight: 700}}><i className='bx bx-error-circle'></i> Sin enviar</div>}
+                      {pIdx === 0 && ficha._local && <div style={{fontSize: '0.68rem', color: '#e67e22', fontWeight: 600}} title="Guardada en el celular, se envía al haber señal"><i className='bx bx-time-five'></i> Por sincronizar</div>}
                     </td>
-                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{ficha.productos?.map(p => p.producto).filter(Boolean).join(', ') || '-'}</td>
-                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{ficha.productos?.map(p => p.variedad).filter(Boolean).join(', ') || '-'}</td>
-                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{ficha.productos?.reduce((sum, p) => sum + (p.cantidad || 0), 0) || '-'}</td>
+                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{p?.producto || '-'}</td>
+                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{p?.variedad || '-'}</td>
+                    <td className={claseCelda} style={{background: filaResaltada ? 'var(--color-bg-light)' : fondoGrupo}}>{p?.cantidad || '-'}</td>
                   </tr>
                   )
                 })
