@@ -1,13 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
 import Swal from 'sweetalert2'
 import { confirmar, exito } from './SwalConfig'
-import { addToQueue, fetchWithOffline, fetchConTimeout, getCachedData } from '../services/syncQueue'
+import { addToQueue, fetchWithOffline, fetchConTimeout, getCachedData, cacheData } from '../services/syncQueue'
 import { nuevoClienteId, ahoraLocal } from '../services/registrosLocales'
 import { guardarFichaLocal, fichaTienePendientes, comprimirFoto } from '../services/cosechaLocal'
 import { obtenerEmpresaNintanga, logoUrl } from '../services/empresasService'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8007'
 const MAX_BINES = 30
+// N. de guia del talonario: solo digitos, sin ceros a la izquierda (igual que el backend)
+const limpiarGuia = (g) => String(g || '').replace(/\D/g, '').replace(/^0+/, '')
+// Lote listo para cosechar (misma regla que el backend): brocoli/coliflor/romanesco desde la semana 11, el resto desde la 8
+const loteListo = (l) => {
+  const edad = parseFloat(l.edad_sem) || 0
+  return /BROCOLI|BRÓCOLI|COLIFLOR|ROMANESCO/.test((l.ocult_cod_proda || '').toUpperCase()) ? edad >= 11 : edad >= 8
+}
+const mismoProyecto = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase()
 
 // seg_foto_url guarda un JSON array de URLs; soporta el formato viejo (una sola URL en texto plano)
 export function parseFotos(raw) {
@@ -79,11 +87,31 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
   const productoServidor = (p, usuario) => ({
     producto: p.producto, lote: p.lote, centro_costos: p.proyecto || p.centroCostos || '', orden_cultivo: p.ordenCultivo,
     variedad: p.variedad, ubicacion: p.hacienda || '', cantidad: parseInt(p.cantidad) || 0, responsable: usuario,
+    num_guia: limpiarGuia(p.numGuia) || null,
   })
   const [productos, setProductos] = useState([])
-  const [productoTemp, setProductoTemp] = useState({ producto: '', lote: '', centroCostos: '', ordenCultivo: '', variedad: '', numFichaOrg: '', numFicha: '', peso: '', cantidad: '', busqueda: '' })
+  const [productoTemp, setProductoTemp] = useState({ producto: '', lote: '', centroCostos: '', ordenCultivo: '', variedad: '', numFichaOrg: '', numFicha: '', peso: '', cantidad: '', numGuia: '', busqueda: '' })
   const [lotesSugeridos, setLotesSugeridos] = useState([])
   const busquedaLoteIdRef = useRef(0)
+  // Proyecto antes de la orden de cultivo: la busqueda muestra solo los lotes de ese proyecto
+  const [lotesListos, setLotesListos] = useState([])
+  const [proyectoSel, setProyectoSel] = useState('')
+  const proyectosLista = [...new Set(lotesListos.map(l => String(l.proyecto || '').trim()).filter(Boolean))].sort()
+  useEffect(() => {
+    if (!open) return
+    let vivo = true
+    ;(async () => {
+      let todos = (await getCachedData('lotes_all').catch(() => null)) || []
+      if (!todos.length) {
+        try {
+          const r = await fetchConTimeout(`${API_URL}/api/lotes-infx`, 8000)
+          if (r && r.ok) { todos = await r.json(); cacheData('lotes_all', todos).catch(() => {}) }
+        } catch { /* sin internet y sin copia: se busca sin proyecto */ }
+      }
+      if (vivo) setLotesListos(todos.filter(loteListo))
+    })()
+    return () => { vivo = false }
+  }, [open])
   const [showFichaPreview, setShowFichaPreview] = useState(false)
   const fichaIframeRef = useRef(null)
   const [empresaTema, setEmpresaTema] = useState(null)
@@ -163,7 +191,8 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
       setProductos((ficha.productos || []).map(p => ({
         id: p.id || `${p.orden_cultivo}-${Math.random()}`, producto: p.producto || '', lote: p.lote || '', variedad: p.variedad || '',
         ordenCultivo: p.orden_cultivo || '', proyecto: p.centro_costos || '', hacienda: p.ubicacion || '', cantidad: p.cantidad || 0,
-        pesoNeto: p.peso || '', numFicha: p.num_ficha || '', numeracion: p.numeracion || '', responsable: p.responsable || ''
+        pesoNeto: p.peso || '', numFicha: p.num_ficha || '', numeracion: p.numeracion || '', responsable: p.responsable || '',
+        numGuia: p.num_guia || ''
       })))
       if (ficha.id) {
         fetchProductosExistentes(ficha.id)
@@ -192,7 +221,8 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
           pesoNeto: p.peso || '',
           numFicha: p.num_ficha || '',
           numeracion: p.numeracion || '',
-          responsable: p.responsable || ''
+          responsable: p.responsable || '',
+          numGuia: p.num_guia || ''
         }))
         setProductos(productosExistentes)
         const numFichaExistente = productosExistentes[0]?.numFicha || ''
@@ -230,7 +260,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     setPlacaBusqueda('')
     setShowCamionSugeridos(false)
     setProductos([])
-    setProductoTemp({ producto: '', lote: '', centroCostos: '', ordenCultivo: '', variedad: '', numFichaOrg: '', numFicha: '', peso: '', cantidad: '' })
+    setProductoTemp({ producto: '', lote: '', centroCostos: '', ordenCultivo: '', variedad: '', numFichaOrg: '', numFicha: '', peso: '', cantidad: '', numGuia: '' })
   }
 
   // Cerrar con ESC
@@ -270,6 +300,13 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     if (!productoTemp.ordenCultivo || !productoTemp.cantidad) return
     const cant = parseInt(productoTemp.cantidad) || 0
     if (cant <= 0) return
+    // N. de guia del talonario: la planta lo registra como "# Guia" y la sync empareja
+    // la ficha de planta con ESTE producto por ese numero (valida por camion)
+    const guia = limpiarGuia(productoTemp.numGuia)
+    if (!guia) {
+      Swal.fire('Falta el N° de guía', 'Ingrese el número de guía del talonario que va con este lote.', 'warning')
+      return
+    }
 
     // No mezclar orgánico con convencional
     const productosExistentes = productos.filter(p => !productoTemp.editandoId || p.id !== productoTemp.editandoId)
@@ -278,6 +315,10 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     // sumaba dos veces o se juntaba con el anterior)
     if (productosExistentes.some(p => p.ordenCultivo === productoTemp.ordenCultivo)) {
       Swal.fire('Lote repetido', `El lote ${productoTemp.lote || productoTemp.ordenCultivo} ya está en este camión. Si es otro viaje, cree una ficha nueva para el camión.`, 'warning')
+      return
+    }
+    if (productosExistentes.some(p => limpiarGuia(p.numGuia) === guia)) {
+      Swal.fire('Guía repetida', `La guía ${guia} ya está en otro lote de este camión. Cada lote lleva su propia guía.`, 'warning')
       return
     }
     if (productosExistentes.length > 0) {
@@ -294,7 +335,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     // Se guarda en el celular y se envia (sin internet queda en cola)
     if (refFicha) {
       const usuario = localStorage.getItem('usuario_nombre') || ''
-      const nuevo = { ...productoTemp, cantidad: cant, id: productoTemp.editandoId || Date.now() }
+      const nuevo = { ...productoTemp, cantidad: cant, numGuia: guia, id: productoTemp.editandoId || Date.now() }
       const lista = productoTemp.editandoId
         ? productos.map(p => p.id === productoTemp.editandoId ? { ...p, ...nuevo } : p)
         : [...productos.filter(p => p.ordenCultivo !== nuevo.ordenCultivo), nuevo]
@@ -311,14 +352,14 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     } else {
       if (productoTemp.editandoId) {
         setProductos(productos.map(p => p.id === productoTemp.editandoId
-          ? { ...p, ordenCultivo: productoTemp.ordenCultivo, producto: productoTemp.producto, lote: productoTemp.lote, variedad: productoTemp.variedad, proyecto: productoTemp.proyecto, cantidad: productoTemp.cantidad }
+          ? { ...p, ordenCultivo: productoTemp.ordenCultivo, producto: productoTemp.producto, lote: productoTemp.lote, variedad: productoTemp.variedad, proyecto: productoTemp.proyecto, cantidad: productoTemp.cantidad, numGuia: guia }
           : p
         ))
       } else {
-        setProductos([...productos, { ...productoTemp, id: Date.now() }])
+        setProductos([...productos, { ...productoTemp, numGuia: guia, id: Date.now() }])
       }
     }
-    setProductoTemp({ producto: '', lote: '', centroCostos: '', ordenCultivo: '', variedad: '', numFichaOrg: '', numFicha: '', peso: '', cantidad: '', busqueda: '', hacienda: '', proyecto: '', dimension: '', editandoId: null })
+    setProductoTemp({ producto: '', lote: '', centroCostos: '', ordenCultivo: '', variedad: '', numFichaOrg: '', numFicha: '', peso: '', cantidad: '', numGuia: '', busqueda: '', hacienda: '', proyecto: '', dimension: '', editandoId: null })
   }
 
   const seleccionarProducto = (p) => {
@@ -332,6 +373,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
       proyecto: p.proyecto || '',
       dimension: p.dimension || '',
       cantidad: String(p.cantidad || ''),
+      numGuia: p.numGuia || '',
       busqueda: `${p.ordenCultivo || ''}`,
       editandoId: p.id
     })
@@ -833,14 +875,49 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
                 <span style={{color: binesDisponibles <= 5 ? '#dc3545' : '#28a745'}}><strong>Disponibles: {binesDisponibles}</strong></span>
               </div>
 
+              {/* Fila 1: proyecto y N. de guia del talonario */}
+              <div style={{display: 'flex', gap: '0.5rem', marginBottom: '0.5rem'}}>
+                <div className="form-group" style={{flex: 2, margin: 0}}>
+                  <label className="form-label">Proyecto {proyectosLista.length > 0 && <span className="required">*</span>}</label>
+                  <select className="form-control" value={proyectoSel} disabled={binesDisponibles <= 0}
+                    onChange={(e) => {
+                      setProyectoSel(e.target.value)
+                      // otro proyecto: se limpia la orden elegida (puede ser de otro proyecto)
+                      if (!productoTemp.editandoId) setProductoTemp(prev => ({ ...prev, ordenCultivo: '', producto: '', lote: '', variedad: '', hacienda: '', proyecto: '', dimension: '', edadSem: '', busqueda: '' }))
+                      setLotesSugeridos([])
+                    }}>
+                    <option value="">{proyectosLista.length ? 'Seleccione...' : 'Sin lista (busque la orden)'}</option>
+                    {proyectosLista.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div className="form-group" style={{flex: 1, margin: 0}}>
+                  <label className="form-label">N° Guía <span className="required">*</span></label>
+                  <input type="text" inputMode="numeric" className="form-control" value={productoTemp.numGuia || ''} onChange={(e) => setProductoTemp(prev => ({...prev, numGuia: e.target.value.replace(/\D/g, '')}))} placeholder="Talonario" maxLength={12} />
+                </div>
+              </div>
+
+              {/* Fila 2: orden de cultivo y cantidad */}
               <div style={{display: 'flex', gap: '0.5rem'}}>
                 <div className="form-group" style={{flex: 2, margin: 0, position: 'relative'}}>
                   <label className="form-label">Orden / Lote <span className="required">*</span></label>
-                  <input type="text" className="form-control" value={productoTemp.busqueda || ''} 
-                    disabled={binesDisponibles <= 0}
+                  <input type="text" className="form-control" value={productoTemp.busqueda || ''}
+                    disabled={binesDisponibles <= 0 || (proyectosLista.length > 0 && !proyectoSel && !productoTemp.ordenCultivo)}
+                    onFocus={() => {
+                      // con proyecto elegido se muestran sus lotes listos sin escribir
+                      if (proyectoSel && !productoTemp.ordenCultivo && !(productoTemp.busqueda || '').trim())
+                        setLotesSugeridos(lotesListos.filter(l => mismoProyecto(l.proyecto, proyectoSel)).slice(0, 80))
+                    }}
                     onChange={async (e) => {
                       const val = e.target.value
                       setProductoTemp(prev => ({...prev, busqueda: val}))
+                      if (proyectoSel) {
+                        // Solo lotes del proyecto elegido (de la copia del celular: sirve sin internet)
+                        const q = val.trim().toLowerCase()
+                        ++busquedaLoteIdRef.current
+                        setLotesSugeridos(lotesListos.filter(l => mismoProyecto(l.proyecto, proyectoSel) && (!q ||
+                          [l.ocult_cod_ocult, l.lote, l.hacienda, l.ocult_cod_proda, l.variedad].some(v => String(v || '').toLowerCase().includes(q)))).slice(0, 80))
+                        return
+                      }
                       // Se descarta la respuesta si ya no es la ultima
                       // busqueda disparada -- si el usuario escribe rapido,
                       // varias peticiones quedan en vuelo a la vez y podian
@@ -877,7 +954,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
                     readOnly={!!productoTemp.ordenCultivo}
                   />
                   {productoTemp.ordenCultivo && (
-                    <i className='bx bx-x' style={{position: 'absolute', right: '10px', top: '50%', marginTop: '12px', transform: 'translateY(-50%)', color: 'white', cursor: 'pointer', background: '#dc3545', borderRadius: '5px', padding: '4px 6px', fontSize: '1.1rem'}} onClick={() => { setProductoTemp({ producto: '', lote: '', variedad: '', ordenCultivo: '', cantidad: '', busqueda: '' }); setLotesSugeridos([]) }}></i>
+                    <i className='bx bx-x' style={{position: 'absolute', right: '10px', top: '50%', marginTop: '12px', transform: 'translateY(-50%)', color: 'white', cursor: 'pointer', background: '#dc3545', borderRadius: '5px', padding: '4px 6px', fontSize: '1.1rem'}} onClick={() => { setProductoTemp(prev => ({ producto: '', lote: '', variedad: '', ordenCultivo: '', cantidad: '', busqueda: '', numGuia: prev.numGuia || '' })); setLotesSugeridos([]) }}></i>
                   )}
                   {lotesSugeridos.length > 0 && !productoTemp.ordenCultivo && (
                     <div className="sugerencias-lista" style={{position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--color-bg-white)', border: '1px solid var(--color-border)', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, maxHeight: '200px', overflowY: 'auto', marginTop: '4px'}}>
@@ -923,20 +1000,21 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
                 </div>
               )}
 
-              <button type="button" className="btn btn-primary" onClick={agregarProducto} disabled={!productoTemp.ordenCultivo || !productoTemp.cantidad || parseInt(productoTemp.cantidad) > binesDisponibles} style={{width: '100%', marginTop: '0.75rem'}}>
+              <button type="button" className="btn btn-primary" onClick={agregarProducto} disabled={!productoTemp.ordenCultivo || !productoTemp.cantidad || !limpiarGuia(productoTemp.numGuia) || parseInt(productoTemp.cantidad) > binesDisponibles} style={{width: '100%', marginTop: '0.75rem'}}>
                 <i className='bx bx-plus'></i> Agregar Producto
               </button>
 
               {productos.length > 0 && (
                 <div style={{marginTop: '1rem'}}>
                   <table className="tabla" style={{fontSize: '0.8rem'}}>
-                    <thead><tr><th>Orden</th><th>Producto</th><th>Lote</th><th>Cant.</th><th style={{width:'30px'}}></th></tr></thead>
+                    <thead><tr><th>Orden</th><th>Producto</th><th>Lote</th><th>Guía</th><th>Cant.</th><th style={{width:'30px'}}></th></tr></thead>
                     <tbody>
                       {productos.map(p => (
                         <tr key={p.id}>
                           <td>{p.ordenCultivo}</td>
                           <td>{p.producto}{p.variedad ? ` - ${p.variedad}` : ''}</td>
                           <td>{p.lote || '-'}</td>
+                          <td>{p.numGuia || <span style={{color:'#c62828'}}>falta</span>}</td>
                           <td>
                             <input type="number" value={p.cantidad} 
                               onChange={(e) => setProductos(productos.map(prod => prod.id === p.id ? {...prod, cantidad: e.target.value} : prod))}
@@ -947,7 +1025,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
                           <td><button onClick={() => eliminarProducto(p.id)} style={{background:'transparent',border:'none',color:'var(--color-text-secondary)',cursor:'pointer'}}><i className='bx bx-trash'></i></button></td>
                         </tr>
                       ))}
-                      <tr style={{fontWeight:'bold',background:'var(--color-bg-light)'}}><td colSpan="3" style={{textAlign:'right'}}>Total:</td><td>{binesUsados}</td><td></td></tr>
+                      <tr style={{fontWeight:'bold',background:'var(--color-bg-light)'}}><td colSpan="4" style={{textAlign:'right'}}>Total:</td><td>{binesUsados}</td><td></td></tr>
                     </tbody>
                   </table>
                 </div>

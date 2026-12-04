@@ -69,7 +69,7 @@ def _consultar_informix(fechas: list[str]):
                (SELECT saetrans.trans_nom_trans FROM saetrans
                  WHERE saetrans.trans_cod_trans = saeminv.minv_cod_trans
                    AND saetrans.trans_cod_empr = saeminv.minv_cod_empr) transportista,
-               saeminv.minv_num_bins
+               saeminv.minv_num_bins, saeminv.minv_or1_minv
           FROM saedmov, saeminv
          WHERE saeminv.minv_num_comp = saedmov.dmov_num_comp
            AND saeminv.minv_cod_empr = saedmov.dmov_cod_empr
@@ -95,6 +95,7 @@ def _consultar_informix(fechas: list[str]):
                 bins = float(row[8]) if len(row) > 8 and row[8] else 0.0
             except ValueError:
                 bins = 0.0
+            guia = limpiar_guia(row[9]) if len(row) > 9 else ""
             fmov_iso = fecha_iso
             for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
                 try:
@@ -104,8 +105,28 @@ def _consultar_informix(fechas: list[str]):
                     pass
             infx_data[num_sec] = (fmov_iso, hora_ing, registrador)
             infx_grupos.setdefault((ocult, EMPRESA_MAP.get(cod_empr, cod_empr), fecha_iso), []).append(
-                (num_sec, peso, hora_ing, registrador, transportista, bins))
+                (num_sec, peso, hora_ing, registrador, transportista, bins, guia))
     return infx_data, infx_grupos
+
+
+def limpiar_guia(g) -> str:
+    """'014299' / ' 14299 ' -> '14299'. Igual que _limpiar_guia del router."""
+    return "".join(ch for ch in str(g or "") if ch.isdigit()).lstrip("0")
+
+
+def emparejar_por_guia(productos: list, libres: list) -> list:
+    """productos: [(prod_id, t_id, chofer, bines, guia)]. Cada producto que trae N. de guia
+    (talonario del supervisor) toma SOLO la ficha de planta con ese mismo '# Guia'
+    (minv_or1_minv). Asi la ficha queda validada por camion."""
+    por_guia = {}
+    for e in libres:
+        if e[6]:
+            por_guia.setdefault(e[6], []).append(e)
+    out = []
+    for prod_id, t_id, _chofer, _bines, guia in productos:
+        if guia and por_guia.get(guia):
+            out.append((prod_id, t_id, por_guia[guia].pop(0)))
+    return out
 
 
 def _palabras(nombre) -> set:
@@ -134,7 +155,7 @@ def emparejar(productos: list, libres: list) -> list:
     orden, las fichas quedaban cruzadas entre camiones. Si la planta no trae transportista se
     reparte como antes; si lo trae y no coincide, el producto espera (no se adivina)."""
     pares = []
-    for prod_id, t_id, chofer, bines in productos:
+    for prod_id, t_id, chofer, bines, *_ in productos:
         for e in libres:
             s = parecido(chofer, e[4]) if e[4] else 0
             if s:
@@ -148,7 +169,7 @@ def emparejar(productos: list, libres: list) -> list:
         usados.add(sec)
         asignados.add(prod_id)
     sin_trans = [e for e in libres if e[0] not in usados and not e[4]]
-    for prod_id, t_id, _chofer, _bines in productos:
+    for prod_id, t_id, *_ in productos:
         if prod_id not in asignados and sin_trans:
             out.append((prod_id, t_id, sin_trans.pop(0)))
     return out
@@ -166,7 +187,7 @@ def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
     with conectar() as conn, conn.cursor() as cur:
         cur.execute(f"""
             SELECT t.id_cosecha_transporte, t.placa, t.propietario, t.fecha_creacion::date,
-                   p.id_cosecha, p.orden_cultivo, p.num_ficha, p.lote, t.nombre_chofer, p.cantidad
+                   p.id_cosecha, p.orden_cultivo, p.num_ficha, p.lote, t.nombre_chofer, p.cantidad, p.num_guia
             FROM cosecha_transporte t JOIN cosecha p ON p.id_cosecha_transporte = t.id_cosecha_transporte
             WHERE t.estado = ANY(%s) {filtro_id} {filtro_edad}
               -- camiones con pesos del sistema OT (tabla pesaje): los maneja OT, no Informix
@@ -188,25 +209,34 @@ def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
         for r in modulo:
             if not str(r[6] or "").strip():
                 grupos.setdefault(((r[5] or "").strip(), (r[2] or "").strip().upper(), str(r[3])), []).append(
-                    (r[4], r[0], r[8], r[9]))
+                    (r[4], r[0], r[8], r[9], limpiar_guia(r[10])))
         p1 = 0
         for (ocult, empresa, fecha), lista in grupos.items():
             # Ingresos libres y YA pesados (los de 0 kg se saltan: antes uno sin
             # pesar bloqueaba a los siguientes y la ficha nunca se cerraba).
             # Se prueba cada dia (mismo, siguiente, anterior...) hasta emparejar.
+            # Productos CON N. de guia: solo por guia (si la planta aun no la registra,
+            # esperan). Productos SIN guia (fichas viejas): por transportista, sin tocar
+            # las fichas de planta cuya guia ya tiene dueno en MirAI.
             f = datetime.strptime(fecha, "%Y-%m-%d")
+            guias_mirai = {x[4] for x in lista if x[4]}
             pares, pendientes = [], list(lista)
             for o in OFFSETS:
                 if not pendientes:
                     break
                 alt = (ocult, empresa, (f + timedelta(days=o)).strftime("%Y-%m-%d"))
                 libres = [e for e in infx_grupos.get(alt, []) if e[0] not in usados and e[1] > 0]
-                nuevos = emparejar(pendientes, libres)
+                nuevos = emparejar_por_guia(pendientes, libres)
+                hechos_p = {p for p, _, _ in nuevos}
+                ya = {e[0] for _, _, e in nuevos}
+                sin_guia = [x for x in pendientes if not x[4]]
+                libres_sg = [e for e in libres if e[0] not in ya and e[6] not in guias_mirai]
+                nuevos += emparejar(sin_guia, libres_sg)
                 pares += nuevos
                 usados.update(e[0] for _, _, e in nuevos)
-                hechos_p = {p for p, _, _ in nuevos}
+                hechos_p |= {p for p, _, _ in nuevos}
                 pendientes = [x for x in pendientes if x[0] not in hechos_p]
-            for prod_id, t_id, (num_sec, peso, hora_ing, registrador, _trans, _bins) in pares:
+            for prod_id, t_id, (num_sec, peso, hora_ing, registrador, _trans, _bins, _guia) in pares:
                 cur.execute("UPDATE cosecha SET num_ficha = %s, peso = %s WHERE id_cosecha = %s", (num_sec, peso, prod_id))
                 usados.add(num_sec)
                 cur.execute("""UPDATE cosecha_transporte SET hora_ingreso = COALESCE(NULLIF(%s, ''), hora_ingreso),

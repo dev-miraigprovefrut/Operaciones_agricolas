@@ -276,6 +276,10 @@ CREATE TABLE IF NOT EXISTS cosecha (
 CREATE INDEX IF NOT EXISTS ix_cosecha_transporte ON cosecha (id_cosecha_transporte);
 CREATE INDEX IF NOT EXISTS ix_cosecha_numeracion ON cosecha (numeracion);
 CREATE INDEX IF NOT EXISTS ix_cosecha_num_ficha ON cosecha (num_ficha);
+-- N. de guia del talonario del supervisor; la planta lo registra en saeminv.minv_or1_minv ("# Guia").
+-- La sync empareja por este numero (valida por camion). Correr ANTES de desplegar el backend.
+ALTER TABLE cosecha ADD COLUMN IF NOT EXISTS num_guia VARCHAR(20);
+CREATE INDEX IF NOT EXISTS ix_cosecha_num_guia ON cosecha (num_guia);
 
 -- ------------------------------------------------- revision de horas (aprobacion)
 -- Un supervisor revisa las horas del tractorista (puede corregir inicio/fin) y

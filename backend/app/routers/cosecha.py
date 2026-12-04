@@ -39,7 +39,7 @@ SEGURIDAD = requiere("registrar_cosecha", "reportes_cosecha", "reportes_segurida
 # Columnas de producto con el nombre que espera la app
 _PRODUCTO_SQL = """id_cosecha AS id, id_cosecha_transporte AS id_transporte, producto, lote, centro_costos,
     orden_cultivo, variedad, num_ficha_org, num_ficha, peso, cantidad, fecha_creacion, estado, ubicacion,
-    responsable, recibido_por, peso_neto, numeracion"""
+    responsable, recibido_por, peso_neto, numeracion, num_guia"""
 
 
 # ------------------------------------------------------------------ fotos
@@ -329,6 +329,13 @@ class ProductoItem(BaseModel):
     ubicacion: Optional[str] = None
     responsable: Optional[str] = None
     cantidad: int = 0
+    num_guia: Optional[str] = None      # N. de guia del talonario (planta: saeminv.minv_or1_minv)
+
+
+def _limpiar_guia(g: Optional[str]) -> Optional[str]:
+    """Solo digitos y sin ceros a la izquierda; vacio -> None (apps viejas no la mandan)."""
+    g = "".join(ch for ch in (g or "") if ch.isdigit()).lstrip("0")
+    return g or None
 
 
 class ProductosIn(BaseModel):
@@ -357,17 +364,19 @@ def guardar_productos(data: ProductosIn, db: Session = Depends(get_db), user: Us
     nuevos = actualizados = 0
     for p in data.productos:
         valores = {"producto": p.producto, "lote": p.lote, "centro_costos": p.centro_costos, "variedad": p.variedad,
-                   "ubicacion": p.ubicacion, "cantidad": p.cantidad, "responsable": p.responsable}
+                   "ubicacion": p.ubicacion, "cantidad": p.cantidad, "responsable": p.responsable,
+                   "num_guia": _limpiar_guia(p.num_guia)}
         if p.orden_cultivo and p.orden_cultivo in existentes:
             db.execute(text("""UPDATE cosecha SET producto = :producto, lote = :lote, centro_costos = :centro_costos,
                 variedad = :variedad, ubicacion = :ubicacion, cantidad = :cantidad,
-                responsable = COALESCE(:responsable, responsable) WHERE id_cosecha = :id"""),
+                responsable = COALESCE(:responsable, responsable), num_guia = COALESCE(:num_guia, num_guia)
+                WHERE id_cosecha = :id"""),
                 {**valores, "id": existentes[p.orden_cultivo]})
             actualizados += 1
         else:
             db.execute(text("""INSERT INTO cosecha (id_cosecha_transporte, producto, lote, centro_costos, orden_cultivo,
-                variedad, ubicacion, cantidad, responsable, estado) VALUES (:id_transporte, :producto, :lote,
-                :centro_costos, :orden_cultivo, :variedad, :ubicacion, :cantidad, :responsable, 'Cargado')"""),
+                variedad, ubicacion, cantidad, responsable, num_guia, estado) VALUES (:id_transporte, :producto, :lote,
+                :centro_costos, :orden_cultivo, :variedad, :ubicacion, :cantidad, :responsable, :num_guia, 'Cargado')"""),
                 {**valores, "id_transporte": data.id_transporte, "orden_cultivo": p.orden_cultivo})
             nuevos += 1
     # Camion vacio eliminado por la limpieza nocturna al que le llegan productos
