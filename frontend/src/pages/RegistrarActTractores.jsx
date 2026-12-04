@@ -507,8 +507,11 @@ function RegistrarActTractores({ equipo = 'Tractores' }) {
       // Solo los registros de este equipo (los viejos, sin `equipo`, son de tractores)
       const registrosData = (await mezclar(registrosRes.data || [])).filter(r => (r.equipo || 'Tractores') === equipo)
       if (esDron) {
-        const catalogo = (Array.isArray(tractoresRes.data) ? tractoresRes.data : []).map(d => d.nombre)
-        setDronesUsados([...new Set([...catalogo, ...registrosData.map(r => r.tractor)].filter(Boolean))].sort())
+        // Solo los drones del catalogo de Activos (sin complementos). Los nombres de registros viejos
+        // se usan solo si el catalogo no respondio (sin señal / Activos caido).
+        const catalogo = (Array.isArray(tractoresRes.data) ? tractoresRes.data : []).map(d => d.nombre).filter(Boolean)
+        setDronesUsados(catalogo.length ? [...new Set(catalogo)].sort()
+          : [...new Set(registrosData.map(r => r.tractor).filter(Boolean))].sort())
       }
       const tractoresData = esDron ? [] : tractoresRes.data
       const aperosData = aperosRes.data

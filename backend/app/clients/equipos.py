@@ -88,11 +88,14 @@ def _proyectos(a: dict) -> list[str]:
 
 def drones() -> list[dict]:
     """Drones del maestro de Activos. 'nombre' es lo que se guarda en el
-    registro (campo tractor), ej. '080 - DRON'."""
+    registro (campo tractor), ej. '270 - DRON'.
+    En 'EQUIPOS DRON' tambien estan los complementos (cargador, generadores, remolque, tablero):
+    solo es dron el activo cuya descripcion empieza con DRON (ej. 'DRON DE FUMIGACION AGRAS T50')."""
     return [{"id": a.get("codigo", ""), "numeracion": a.get("numeracion") or "",
              "descripcion": a.get("descripcion") or "", "proyecto": ", ".join(_proyectos(a)),
              "nombre": f"{a.get('numeracion') or ''} - DRON".strip(" -")}
-            for a in _activos(TIPO_ACTIVO_DRON)]
+            for a in _activos(TIPO_ACTIVO_DRON)
+            if (a.get("descripcion") or "").strip().upper().startswith("DRON")]
 
 
 def _bombas_activos() -> list[dict]:
