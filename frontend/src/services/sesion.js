@@ -44,9 +44,20 @@ export function renovarSesion() {
   return renovando
 }
 
+/** Modo entrenamiento (Configuraciones > Entrenamiento): practica sin guardar nada. */
+export const enEntrenamiento = () => localStorage.getItem('modo_entrenamiento') === 'true'
+
 window.fetch = async (input, init = {}) => {
   const url = typeof input === 'string' ? input : input?.url
   if (!esApi(url)) return fetchOriginal(input, init)
+  // 4-dic-2026: antes el modo entrenamiento solo cambiaba colores y SI guardaba. Ahora lo que
+  // escribe (POST/PUT/PATCH/DELETE) no llega al servidor: se responde ok simulado. Las consultas
+  // (GET) y la sesion si van.
+  const metodo = String(init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase()
+  if (enEntrenamiento() && !['GET', 'HEAD', 'OPTIONS'].includes(metodo) && !url.includes('/api/auth/')) {
+    return new Response(JSON.stringify({ ok: true, entrenamiento: true, message: 'Modo entrenamiento: no se guardó' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
   const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined))
   // La sesion va en la cookie. En la tablet del tractor, la de quien hizo la
   // accion (la cola la manda explicita; si no, la del tractorista actual).

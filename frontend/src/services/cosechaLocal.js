@@ -18,10 +18,21 @@ export async function leerFichasLocales() {
   try { return (await getCachedData(CLAVE)) || [] } catch { return [] }
 }
 
+const enEntrenamiento = () => localStorage.getItem('modo_entrenamiento') === 'true'
+
 export async function guardarFichaLocal(ficha) {
   const locales = await leerFichasLocales()
   const k = claveFicha(ficha)
-  await cacheData(CLAVE, [{ ...ficha, _local: true, _actualizado: Date.now() }, ...locales.filter(l => claveFicha(l) !== k)])
+  // las de modo entrenamiento quedan marcadas: solo se ven en ese modo y se borran al salir
+  const marca = enEntrenamiento() ? { _entrenamiento: true } : {}
+  await cacheData(CLAVE, [{ ...ficha, ...marca, _local: true, _actualizado: Date.now() }, ...locales.filter(l => claveFicha(l) !== k)])
+}
+
+/** Al desactivar el modo entrenamiento: borra del celular las fichas de practica. */
+export async function borrarFichasEntrenamiento() {
+  const locales = await leerFichasLocales()
+  const quedan = locales.filter(l => !l._entrenamiento)
+  if (quedan.length !== locales.length) await cacheData(CLAVE, quedan)
 }
 
 /** Texto que identifica las acciones en cola de una ficha (por cliente_id o por id). */
@@ -37,7 +48,8 @@ export async function fichaTienePendientes(f) {
 
 /** Lo del servidor + lo local que aun no se sincroniza (manda lo local mientras tenga cola). */
 export async function mezclarFichas(servidor) {
-  const locales = await leerFichasLocales()
+  const entrenando = enEntrenamiento()
+  const locales = (await leerFichasLocales()).filter(l => entrenando || !l._entrenamiento)
   if (!locales.length) return servidor
   let pend = []
   try { pend = await getPendingItems() } catch { pend = [] }

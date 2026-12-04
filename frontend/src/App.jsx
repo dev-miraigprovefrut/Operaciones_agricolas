@@ -26,6 +26,8 @@ import { logoUrl } from './services/empresasService'
 import { useModoColor } from './services/useModoColor'
 import { aplicarTema } from './utils/aplicarTema'
 import { cerrarSesion, esDominioDron, rutaBitacora } from './services/sesion'
+import { borrarFichasEntrenamiento } from './services/cosechaLocal'
+import { borrarRegistrosEntrenamiento } from './services/registrosLocales'
 import './App.css'
 import FiltrosCompactos from './components/filtros/FiltrosCompactos.jsx'
 import './components/filtros/filtros.css'
@@ -87,6 +89,8 @@ function EntrenamientoPage() {
       }).then((result) => {
         if (result.isConfirmed) {
           localStorage.setItem('modo_entrenamiento', 'false')
+          borrarFichasEntrenamiento().catch(() => { /* nada */ })
+          borrarRegistrosEntrenamiento().catch(() => { /* nada */ })
           setModoEntrenamiento(false)
           Swal.fire({
             title: 'Modo Normal',

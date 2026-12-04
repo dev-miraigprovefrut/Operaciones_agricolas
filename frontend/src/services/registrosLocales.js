@@ -36,7 +36,18 @@ export async function guardarLocal(reg) {
   const locales = await leerLocales()
   const k = claveRegistro(reg)
   const otros = locales.filter(l => claveRegistro(l) !== k)
-  await cacheData(CLAVE, [{ ...reg, _local: true, _actualizado: Date.now() }, ...otros])
+  // modo entrenamiento: marcado, solo se ve en ese modo y se borra al salir
+  const marca = enEntrenamiento() ? { _entrenamiento: true } : {}
+  await cacheData(CLAVE, [{ ...reg, ...marca, _local: true, _actualizado: Date.now() }, ...otros])
+}
+
+const enEntrenamiento = () => localStorage.getItem('modo_entrenamiento') === 'true'
+
+/** Al desactivar el modo entrenamiento: borra del celular los registros de practica. */
+export async function borrarRegistrosEntrenamiento() {
+  const locales = await leerLocales()
+  const quedan = locales.filter(l => !l._entrenamiento)
+  if (quedan.length !== locales.length) await cacheData(CLAVE, quedan)
 }
 
 /** URL del registro en el servidor: por cliente_id si lo tiene, si no por id. */
@@ -56,7 +67,8 @@ export const accionDe = (anterior, nuevo) =>
  * eliminados) y limpia lo local que ya quedo sincronizado.
  */
 export async function mezclar(servidor) {
-  const locales = await leerLocales()
+  const entrenando = enEntrenamiento()
+  const locales = (await leerLocales()).filter(l => entrenando || !l._entrenamiento)
   if (!locales.length) return servidor
   let pendientes = []
   try { pendientes = await getPendingItems() } catch { pendientes = [] }

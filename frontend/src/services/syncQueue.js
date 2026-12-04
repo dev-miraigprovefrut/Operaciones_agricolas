@@ -54,6 +54,8 @@ function dbTransaction(storeName, mode, callback) {
  * @param {string} descripcion - Descripción legible para el usuario
  */
 export async function addToQueue(url, method, body, tipo, descripcion) {
+  // Modo entrenamiento: nada a la cola (si no, se subiria al salir del modo)
+  if (localStorage.getItem('modo_entrenamiento') === 'true') return null
   const db = await openDB()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_QUEUE, 'readwrite')
@@ -232,6 +234,9 @@ export function processQueue() {
 }
 
 async function procesarCola() {
+  // En modo entrenamiento las escrituras no llegan al servidor (sesion.js): si se procesara la
+  // cola, lo pendiente REAL se daria por subido y se perderia. Espera a salir del modo.
+  if (localStorage.getItem('modo_entrenamiento') === 'true') return { synced: 0, failed: 0 }
   const pending = await getPendingItems()
   if (pending.length === 0) return { synced: 0, failed: 0 }
 
