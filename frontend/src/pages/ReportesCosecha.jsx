@@ -432,7 +432,8 @@ function ReportesCosecha() {
       }
       proyectoNombre = proyectoNombre.replace(/-CC\d+$/i, '')
       const filaProducto = `<tr><td>${markLote ? `<span style="${markStyle}">${p.lote || '-'}${circleOverlay}</span>` : (p.lote || '-')}</td><td>${markCant ? `<span style="${markStyle}">${p.cantidad || 0}${circleOverlay}</span>` : (p.cantidad || 0)}</td><td>${markPeso ? `<span style="${markStyle}">${p.peso || ''}${circleOverlay}</span>` : (p.peso || '')}</td><td></td></tr>`
-      const numeroRojo = p.numeracion || f.numeracion || 'COS-????'
+      // N. de guia del talonario (el que valida la ficha con la planta); fichas viejas: COS-...
+      const numeroRojo = (p.num_guia ? `N° ${p.num_guia}` : '') || p.numeracion || f.numeracion || 'COS-????'
 
       return `
     <div class="ficha" style="${esUltima ? '' : 'page-break-after: always;'}">

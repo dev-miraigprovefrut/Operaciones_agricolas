@@ -276,7 +276,7 @@ def listar_transportes(request: Request, db: Session = Depends(get_db), user: Us
                c.centro_costos, c.ubicacion, c.responsable,
                COALESCE(pz.peso_neto, c.peso) AS peso, COALESCE(pz.num_ficha, c.num_ficha) AS num_ficha,
                c.estado AS estado_producto,
-               c.numeracion AS prod_numeracion,
+               c.numeracion AS prod_numeracion, c.num_guia,
                t.seg_chaleco, t.seg_cofia, t.seg_casco, t.seg_calzado_adecuado, t.seg_limpieza_bines,
                t.seg_materiales_extranos, t.seg_saran, t.seg_comentario, t.seg_observaciones, t.seg_foto_url
         FROM cosecha_transporte t
@@ -312,7 +312,7 @@ def listar_transportes(request: Request, db: Session = Depends(get_db), user: Us
                 "cantidad": r["cantidad"], "orden_cultivo": r["orden_cultivo"], "centro_costos": r["centro_costos"],
                 "ubicacion": r["ubicacion"], "responsable": r["responsable"], "peso": r["peso"] or 0,
                 "num_ficha": r["num_ficha"] or "", "estado": r["estado_producto"] or "",
-                "numeracion": r["prod_numeracion"] or ""})
+                "numeracion": r["prod_numeracion"] or "", "num_guia": r["num_guia"] or ""})
             if r["prod_numeracion"] and not f["numeracion"]:
                 f["numeracion"] = r["prod_numeracion"]
     return list(fichas.values())

@@ -1285,7 +1285,8 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
                     proyectoNombre = esOrganico ? 'SAN SEBASTIÁN' : (p.proyecto || p.centroCostos || '')
                   }
                   proyectoNombre = proyectoNombre.replace(/-CC\d+$/i, '')
-                  const numeroRojo = p.numeracion || formData.numeracionAuto || ficha?.numeracion || (!fichaId ? 'POR ASIGNAR' : null) || (() => {
+                  // N. de guia del talonario (el que valida la ficha con la planta); fichas viejas: COS-...
+                  const numeroRojo = (p.numGuia ? `N° ${p.numGuia}` : '') || p.numeracion || formData.numeracionAuto || ficha?.numeracion || (!fichaId ? 'POR ASIGNAR' : null) || (() => {
                     const f = ficha?.fecha_creacion ? new Date(ficha.fecha_creacion) : new Date()
                     const aa = f.getFullYear().toString().slice(2)
                     const mm = (f.getMonth() + 1).toString().padStart(2, '0')
