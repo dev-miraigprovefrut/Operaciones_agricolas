@@ -96,6 +96,8 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
   // Proyecto antes de la orden de cultivo: la busqueda muestra solo los lotes de ese proyecto
   const [lotesListos, setLotesListos] = useState([])
   const [proyectoSel, setProyectoSel] = useState('')
+  const [proyectoBusq, setProyectoBusq] = useState('')
+  const [verProyectos, setVerProyectos] = useState(false)
   const proyectosLista = [...new Set(lotesListos.map(l => String(l.proyecto || '').trim()).filter(Boolean))].sort()
   useEffect(() => {
     if (!open) return
@@ -877,18 +879,43 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
 
               {/* Fila 1: proyecto y N. de guia del talonario */}
               <div style={{display: 'flex', gap: '0.5rem', marginBottom: '0.5rem'}}>
-                <div className="form-group" style={{flex: 2, margin: 0}}>
+                <div className="form-group" style={{flex: 2, margin: 0, position: 'relative'}}>
                   <label className="form-label">Proyecto {proyectosLista.length > 0 && <span className="required">*</span>}</label>
-                  <select className="form-control" value={proyectoSel} disabled={binesDisponibles <= 0}
-                    onChange={(e) => {
-                      setProyectoSel(e.target.value)
-                      // otro proyecto: se limpia la orden elegida (puede ser de otro proyecto)
-                      if (!productoTemp.editandoId) setProductoTemp(prev => ({ ...prev, ordenCultivo: '', producto: '', lote: '', variedad: '', hacienda: '', proyecto: '', dimension: '', edadSem: '', busqueda: '' }))
-                      setLotesSugeridos([])
-                    }}>
-                    <option value="">{proyectosLista.length ? 'Seleccione...' : 'Sin lista (busque la orden)'}</option>
-                    {proyectosLista.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  {/* Se escribe y se elige SOLO de las sugerencias (igual que Orden / Lote) */}
+                  <input type="text" className="form-control" autoComplete="off" disabled={binesDisponibles <= 0}
+                    value={proyectoSel || proyectoBusq} readOnly={!!proyectoSel}
+                    placeholder={proyectosLista.length ? 'Buscar...' : 'Sin lista (busque la orden)'}
+                    onFocus={() => { if (!proyectoSel) setVerProyectos(true) }}
+                    onBlur={() => setTimeout(() => setVerProyectos(false), 200)}
+                    onChange={(e) => { setProyectoBusq(e.target.value); setVerProyectos(true) }} />
+                  {proyectoSel && (
+                    <i className='bx bx-x' style={{position: 'absolute', right: '10px', top: '50%', marginTop: '12px', transform: 'translateY(-50%)', color: 'white', cursor: 'pointer', background: '#dc3545', borderRadius: '5px', padding: '4px 6px', fontSize: '1.1rem'}}
+                      onClick={() => {
+                        setProyectoSel(''); setProyectoBusq('')
+                        // otro proyecto: se limpia la orden elegida (puede ser de otro proyecto)
+                        if (!productoTemp.editandoId) setProductoTemp(prev => ({ ...prev, ordenCultivo: '', producto: '', lote: '', variedad: '', hacienda: '', proyecto: '', dimension: '', edadSem: '', busqueda: '' }))
+                        setLotesSugeridos([])
+                      }}></i>
+                  )}
+                  {verProyectos && !proyectoSel && (() => {
+                    const q = proyectoBusq.trim().toLowerCase()
+                    const lista = proyectosLista.filter(p => !q || p.toLowerCase().includes(q))
+                    return lista.length > 0 && (
+                      <div className="sugerencias-lista" style={{position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--color-bg-white)', border: '1px solid var(--color-border)', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1001, maxHeight: '200px', overflowY: 'auto', marginTop: '4px'}}>
+                        {lista.map(p => (
+                          <div key={p} className="sugerencia-item" style={{padding: '0.6rem 1rem', cursor: 'pointer', borderBottom: '1px solid var(--color-border)', fontSize: '0.8rem'}}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setProyectoSel(p); setProyectoBusq(''); setVerProyectos(false)
+                              if (!productoTemp.editandoId) setProductoTemp(prev => ({ ...prev, ordenCultivo: '', producto: '', lote: '', variedad: '', hacienda: '', proyecto: '', dimension: '', edadSem: '', busqueda: '' }))
+                              setLotesSugeridos([])
+                            }}>
+                            {p}
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  })()}
                 </div>
                 <div className="form-group" style={{flex: 1, margin: 0}}>
                   <label className="form-label">N° Guía <span className="required">*</span></label>
