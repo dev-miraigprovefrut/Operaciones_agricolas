@@ -41,8 +41,10 @@ def _kiosko_o_tablet(request: Request, db: Session = Depends(get_db)) -> Usuario
 
 
 # ------------------------------------------------------------------ equipos
+# Catalogos de solo lectura: tambien los pide la tablet vinculada (X-Equipo) aunque la sesion del ultimo
+# tractorista guardada en ella haya vencido (si no, 401 y el engranaje no puede cambiar de equipo).
 @router.get("/tractores")
-def listar_tractores(_: Usuario = Depends(_kiosko)):
+def listar_tractores(_: Usuario = Depends(_kiosko_o_tablet)):
     try:
         return equipos.tractores()
     except Exception as e:  # noqa: BLE001
@@ -51,7 +53,7 @@ def listar_tractores(_: Usuario = Depends(_kiosko)):
 
 
 @router.get("/aperos")
-def listar_aperos(_: Usuario = Depends(_kiosko)):
+def listar_aperos(_: Usuario = Depends(_kiosko_o_tablet)):
     try:
         return equipos.aperos()
     except Exception as e:  # noqa: BLE001
@@ -60,7 +62,7 @@ def listar_aperos(_: Usuario = Depends(_kiosko)):
 
 
 @router.get("/drones")
-def listar_drones(_: Usuario = Depends(_kiosko)):
+def listar_drones(_: Usuario = Depends(_kiosko_o_tablet)):
     """Drones del maestro de Activos (vacio si Activos no responde)."""
     return equipos.drones()
 
@@ -76,7 +78,7 @@ def _horas(tractor_id: str) -> Optional[dict]:
 
 
 @router.get("/equipo-horas/{tractor_id}")
-def equipo_horas(tractor_id: str, _: Usuario = Depends(_kiosko)):
+def equipo_horas(tractor_id: str, _: Usuario = Depends(_kiosko_o_tablet)):
     e = _horas(tractor_id)
     if not e:
         raise HTTPException(404, f"No se encontraron horas para tractor: {tractor_id}")
