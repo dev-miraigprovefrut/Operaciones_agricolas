@@ -119,7 +119,7 @@ async function markSynced(id) {
 /**
  * Marcar un item como fallido
  */
-async function markFailed(id, error, contar = true) {
+async function markFailed(id, error, contar = true, rechazado = false) {
   const db = await openDB()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_QUEUE, 'readwrite')
@@ -130,7 +130,10 @@ async function markFailed(id, error, contar = true) {
       if (item) {
         if (contar) item.retries += 1     // sin red no cuenta: se reintenta hasta que haya conexion
         item.lastError = error
-        if (item.retries >= 5) {
+        // El servidor lo rechazo por su contenido (4xx: ficha ya aplicada, dato invalido...):
+        // reenviarlo da siempre lo mismo. Queda aparte, con el motivo, para que el usuario lo descarte.
+        item.rechazado = rechazado
+        if (rechazado || item.retries >= 5) {
           item.status = 'failed'
         }
         store.put(item)
@@ -202,7 +205,7 @@ export async function getFailedItems() {
  * para que processQueue() los tome de nuevo. Se usa cuando el usuario pide
  * reintentar manualmente (ej. ya recupero señal).
  */
-export async function retryFailedItems() {
+export async function retryFailedItems({ incluirRechazados = false } = {}) {
   const db = await openDB()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_QUEUE, 'readwrite')
@@ -211,12 +214,33 @@ export async function retryFailedItems() {
     const req = index.getAll('failed')
     req.onsuccess = () => {
       req.result.forEach(item => {
+        // los rechazados por el servidor no se reintentan solos (volverian a fallar en ciclo)
+        if (item.rechazado && !incluirRechazados) return
         item.status = 'pending'
+        item.rechazado = false
         item.retries = 0
         store.put(item)
       })
       resolve(req.result.length)
     }
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
+/**
+ * Descartar un item fallido (el usuario confirma que no se debe enviar, ej. el servidor
+ * lo rechazo porque la ficha ya estaba aplicada). Solo borra items en estado 'failed'.
+ */
+export async function discardFailedItem(id) {
+  const db = await openDB()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_QUEUE, 'readwrite')
+    const store = tx.objectStore(STORE_QUEUE)
+    const req = store.get(id)
+    req.onsuccess = () => {
+      if (req.result && req.result.status === 'failed') store.delete(id)
+    }
+    tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
   })
 }
@@ -284,11 +308,19 @@ async function procesarCola() {
         await markSynced(item.id)
         synced++
       } else {
+        // 4xx = el servidor rechazo el contenido (no es falta de señal): no se reintenta en
+        // ciclo. 401 (sesion), 408 (tiempo) y 429 (demasiadas) si son pasajeros.
+        const rechazado = res.status >= 400 && res.status < 500 && ![401, 408, 429].includes(res.status)
+        let detalle = ''
+        try {
+          const data = await res.json()
+          detalle = typeof data.detail === 'string' ? data.detail : (data.mensaje || data.message || '')
+        } catch { detalle = '' }
         const msg = res.status === 401
           ? 'Sesión expirada: vuelve a iniciar sesión para reintentar'
-          : `HTTP ${res.status}`
+          : (detalle ? `${detalle} (HTTP ${res.status})` : `HTTP ${res.status}`)
         // 401 (sesion) no cuenta como intento: se reintenta al volver a entrar
-        await markFailed(item.id, msg, res.status !== 401)
+        await markFailed(item.id, msg, res.status !== 401, rechazado)
         failed++
         if (dep) bloqueados.add(dep)
       }

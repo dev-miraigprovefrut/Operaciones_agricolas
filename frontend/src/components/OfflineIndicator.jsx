@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import useOnlineStatus from '../services/useOnlineStatus'
-import { getPendingCount, processQueue, getFailedCount, getFailedItems, retryFailedItems } from '../services/syncQueue'
+import { getPendingCount, processQueue, getFailedCount, getFailedItems, retryFailedItems, discardFailedItem } from '../services/syncQueue'
 
 function OfflineIndicator() {
   const { isOnline, checkServer } = useOnlineStatus()
@@ -10,6 +10,7 @@ function OfflineIndicator() {
   const [syncing, setSyncing] = useState(false)
   const [lastSync, setLastSync] = useState(null)
   const [verFallidos, setVerFallidos] = useState(false)
+  const [reintentando, setReintentando] = useState(false)
 
   const refreshCount = useCallback(async () => {
     const count = await getPendingCount()
@@ -18,9 +19,28 @@ function OfflineIndicator() {
     setFailedCount(fCount)
   }, [])
 
+  // Reintento manual: se envia en el momento y se muestra el resultado (antes cerraba
+  // el aviso y, si el servidor lo volvia a rechazar, reaparecia igual, sin decir por que)
   const reintentarFallidos = useCallback(async () => {
-    await retryFailedItems()
-    setVerFallidos(false)
+    setReintentando(true)
+    try {
+      await retryFailedItems({ incluirRechazados: true })
+      await processQueue()
+      const items = await getFailedItems()
+      setFailedItems(items)
+      if (items.length === 0) setVerFallidos(false)
+      await refreshCount()
+    } finally {
+      setReintentando(false)
+    }
+  }, [refreshCount])
+
+  const descartar = useCallback(async (item) => {
+    if (!window.confirm(`¿Descartar este registro?\n\n${item.descripcion || ''}\n${item.lastError || ''}\n\nNo se enviará al servidor.`)) return
+    await discardFailedItem(item.id)
+    const items = await getFailedItems()
+    setFailedItems(items)
+    if (items.length === 0) setVerFallidos(false)
     await refreshCount()
   }, [refreshCount])
 
@@ -173,10 +193,22 @@ function OfflineIndicator() {
             <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem'}}>
               {failedItems.map(item => (
                 <div key={item.id} style={{background: '#fdf0ee', border: '1px solid #f5c6c0', borderRadius: '8px', padding: '0.6rem 0.8rem', fontSize: '0.8rem'}}>
-                  <strong>{item.descripcion}</strong>
+                  <strong style={{color: '#333'}}>{item.descripcion || 'Registro'}</strong>
                   <div style={{color: '#999', fontSize: '0.72rem', marginTop: '0.2rem'}}>
                     {item.usuario} — {new Date(item.createdAt).toLocaleString('es-EC')}
                   </div>
+                  {item.lastError && (
+                    <div style={{color: '#c0392b', fontSize: '0.75rem', marginTop: '0.3rem'}}>
+                      {item.rechazado ? 'El servidor no lo acepta: ' : 'Último error: '}{item.lastError}
+                    </div>
+                  )}
+                  {item.rechazado && (
+                    <div style={{display: 'flex', justifyContent: 'flex-end', marginTop: '0.4rem'}}>
+                      <button onClick={() => descartar(item)} style={{background: 'white', color: '#c0392b', border: '1px solid #c0392b', borderRadius: '6px', padding: '0.3rem 0.7rem', cursor: 'pointer', fontSize: '0.75rem'}}>
+                        <i className='bx bx-trash'></i> Descartar
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -184,8 +216,8 @@ function OfflineIndicator() {
               <button onClick={() => setVerFallidos(false)} style={{background: '#eee', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontSize: '0.85rem'}}>
                 Cerrar
               </button>
-              <button onClick={reintentarFallidos} style={{background: '#7b1fa2', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontSize: '0.85rem'}}>
-                <i className='bx bx-refresh'></i> Reintentar
+              <button onClick={reintentarFallidos} disabled={reintentando || !isOnline} style={{background: '#7b1fa2', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontSize: '0.85rem', opacity: reintentando || !isOnline ? 0.6 : 1}}>
+                <i className={`bx ${reintentando ? 'bx-loader-alt bx-spin' : 'bx-refresh'}`}></i> {reintentando ? 'Enviando…' : 'Reintentar'}
               </button>
             </div>
           </div>
