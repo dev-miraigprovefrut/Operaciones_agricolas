@@ -142,7 +142,6 @@ function Nav({ isOpen, onClose }) {
                     {tienePermiso('reportes_cosecha') && <li><Link to="/reportes/cosecha" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-leaf'></i> Cosecha</Link></li>}
                     {tienePermiso('reportes_seguridad') && <li><Link to="/reportes/seguridad" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-shield-quarter'></i> R. Camiones</Link></li>}
                     {(tienePermiso('reportes_seguridad') || tienePermiso('reportes_cosecha')) && <li><Link to="/reportes/bpas" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-clipboard'></i> BPAs</Link></li>}
-                    {(tienePermiso('reportes_seguridad') || tienePermiso('reportes_cosecha')) && <li><Link to="/reportes/limpieza" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-spray-can'></i> Limpieza</Link></li>}
                   </ul>
                 </div>
               )}

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import DrawerCosecha from '../components/DrawerCosecha'
 import ModalBpa from '../components/ModalBpa'
-import ModalLimpieza, { limpiezaHechaHoy } from '../components/ModalLimpieza'
 import { fetchWithOffline, fetchConTimeout, cacheData } from '../services/syncQueue'
 import { mezclarFichas, claveFicha } from '../services/cosechaLocal'
 
@@ -15,9 +14,6 @@ function FichaCosecha() {
   const [filaHoverId, setFilaHoverId] = useState(null)
   const [actualizando, setActualizando] = useState(false)
   const [bpaAbierto, setBpaAbierto] = useState(false)
-  const [limpiezaAbierta, setLimpiezaAbierta] = useState(false)
-  const [limpiezaHoy, setLimpiezaHoy] = useState(false)
-  const [nuevaTrasLimpieza, setNuevaTrasLimpieza] = useState(false)
 
   // Fichas del servidor (con copia para SIN INTERNET) + las que estan solo en el celular
   const fetchFichas = async () => {
@@ -31,8 +27,6 @@ function FichaCosecha() {
       setActualizando(false)
     }
   }
-
-  useEffect(() => { limpiezaHechaHoy().then(setLimpiezaHoy) }, [])
 
   useEffect(() => {
     fetchFichas()
@@ -50,20 +44,9 @@ function FichaCosecha() {
     return () => { window.removeEventListener('online', alVolver); clearTimeout(t) }
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Antes de la primera ficha del dia se pide el checklist de limpieza y desinfeccion (registro aparte)
-  const abrirNueva = async () => {
-    if (!limpiezaHoy && !(await limpiezaHechaHoy())) {
-      setNuevaTrasLimpieza(true)
-      setLimpiezaAbierta(true)
-      return
-    }
+  const abrirNueva = () => {
     setFichaSeleccionada(null)
     setDrawerOpen(true)
-  }
-
-  const limpiezaGuardada = () => {
-    setLimpiezaHoy(true)
-    if (nuevaTrasLimpieza) { setNuevaTrasLimpieza(false); setFichaSeleccionada(null); setDrawerOpen(true) }
   }
 
   const seleccionarFicha = (ficha) => {
@@ -92,11 +75,6 @@ function FichaCosecha() {
           <p className="page-subtitle">Notas de entrega de producto</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button className="btn btn-secondary" onClick={() => setLimpiezaAbierta(true)}
-            title="Checklist de limpieza y desinfección antes de iniciar la cosecha"
-            style={limpiezaHoy ? { background: '#28a745', color: '#fff', border: 'none' } : undefined}>
-            <i className={`bx ${limpiezaHoy ? 'bx-check-circle' : 'bx-spray-can'}`}></i> Limpieza{limpiezaHoy ? ' ✓' : ''}
-          </button>
           <button className="btn" onClick={() => setBpaAbierto(true)} title="Registrar un incumplimiento de Buenas Prácticas Agrícolas"
             style={{ background: '#dc3545', color: '#fff', border: 'none' }}>
             <i className='bx bx-error'></i> Alerta BPA
@@ -107,8 +85,6 @@ function FichaCosecha() {
         </div>
       </div>
       <ModalBpa open={bpaAbierto} onClose={() => setBpaAbierto(false)} />
-      <ModalLimpieza open={limpiezaAbierta} onClose={() => { setLimpiezaAbierta(false); setNuevaTrasLimpieza(false) }}
-        onGuardado={limpiezaGuardada} />
 
       <div style={{display: 'flex', justifyContent: 'flex-end', margin: '0.75rem 0'}}>
         <button className="btn btn-secondary" onClick={fetchFichas} disabled={actualizando}>

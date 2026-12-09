@@ -92,9 +92,15 @@ function ModalBpa({ open, onClose, onGuardado }) {
         style={{ width: '100%', maxWidth: 520, maxHeight: '92vh', display: 'flex', flexDirection: 'column',
           background: 'var(--color-bg-white)', color: 'var(--color-text-primary)', borderRadius: 10, border: borde,
           boxShadow: 'var(--shadow-lg)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.85rem 1rem', borderBottom: borde }}>
-          <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-primary)' }}><i className='bx bx-clipboard'></i> Incumplimiento BPA</h3>
-          <button className="drawer-close" onClick={cerrar} aria-label="Cerrar"><i className='bx bx-x'></i></button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.9rem 1.1rem',
+          background: '#dc3545', color: '#fff', borderRadius: '10px 10px 0 0' }}>
+          <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <i className='bx bx-error' style={{ fontSize: '1.5rem' }}></i> Alerta BPA
+          </h3>
+          <button onClick={cerrar} aria-label="Cerrar" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: '#fff',
+            width: 34, height: 34, borderRadius: '50%', cursor: 'pointer', fontSize: '1.3rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <i className='bx bx-x'></i>
+          </button>
         </div>
 
         <div style={{ padding: '1rem', overflowY: 'auto' }}>

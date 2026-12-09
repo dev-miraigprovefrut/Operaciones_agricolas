@@ -8,7 +8,6 @@ import ActividadesTractores from './pages/ActividadesTractores'
 import RegistrarActTractores from './pages/RegistrarActTractores'
 import FichaCosecha from './pages/FichaCosecha'
 import Bpas from './pages/Bpas'
-import ReporteLimpieza from './pages/ReporteLimpieza'
 import ReporteActividades from './pages/ReporteActividades'
 import FichasAplicacion from './pages/FichasAplicacion'
 import VincularTablet from './pages/VincularTablet'
@@ -357,7 +356,6 @@ function App() {
                   <Route path="/reportes/cosecha" element={<ReportesCosecha />} />
                   <Route path="/reportes/seguridad" element={<ReporteSeguridad />} />
                   <Route path="/reportes/bpas" element={<Bpas />} />
-                  <Route path="/reportes/limpieza" element={<ReporteLimpieza />} />
                   {/* Configuraciones */}
                   <Route path="/configuraciones/administracion" element={<Administracion />} />
                   <Route path="/configuraciones/entrenamiento" element={<EntrenamientoPage />} />
