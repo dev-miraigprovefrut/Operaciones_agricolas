@@ -358,6 +358,12 @@ def guardar_productos(data: ProductosIn, db: Session = Depends(get_db), user: Us
             raise HTTPException(409, f"La ficha está {f['estado']}: ya no se pueden agregar productos")
     existentes = {}
     if data.id_transporte:
+        # 9-dic-2026 (CAF-0157, lote 46): dos envios casi simultaneos del mismo camion
+        # (doble toque / cola sin internet + envio normal) leian los dos "sin productos" y
+        # los dos insertaban el lote. Se bloquea el camion hasta el commit: el segundo
+        # espera y ve lo que guardo el primero (y lo actualiza en vez de duplicarlo).
+        db.execute(text("SELECT 1 FROM cosecha_transporte WHERE id_cosecha_transporte = :id FOR UPDATE"),
+                   {"id": data.id_transporte})
         existentes = {r[1]: r[0] for r in db.execute(text(
             "SELECT id_cosecha, orden_cultivo FROM cosecha WHERE id_cosecha_transporte = :id"),
             {"id": data.id_transporte})}
@@ -374,10 +380,13 @@ def guardar_productos(data: ProductosIn, db: Session = Depends(get_db), user: Us
                 {**valores, "id": existentes[p.orden_cultivo]})
             actualizados += 1
         else:
-            db.execute(text("""INSERT INTO cosecha (id_cosecha_transporte, producto, lote, centro_costos, orden_cultivo,
+            nuevo_id = db.execute(text("""INSERT INTO cosecha (id_cosecha_transporte, producto, lote, centro_costos, orden_cultivo,
                 variedad, ubicacion, cantidad, responsable, num_guia, estado) VALUES (:id_transporte, :producto, :lote,
-                :centro_costos, :orden_cultivo, :variedad, :ubicacion, :cantidad, :responsable, :num_guia, 'Cargado')"""),
-                {**valores, "id_transporte": data.id_transporte, "orden_cultivo": p.orden_cultivo})
+                :centro_costos, :orden_cultivo, :variedad, :ubicacion, :cantidad, :responsable, :num_guia, 'Cargado')
+                RETURNING id_cosecha"""),
+                {**valores, "id_transporte": data.id_transporte, "orden_cultivo": p.orden_cultivo}).scalar()
+            if p.orden_cultivo:
+                existentes[p.orden_cultivo] = nuevo_id     # repetido en el mismo envio: se actualiza, no se duplica
             nuevos += 1
     # Camion vacio eliminado por la limpieza nocturna al que le llegan productos
     # tarde (celular sin senal): vuelve a Activo para no perderlos.
