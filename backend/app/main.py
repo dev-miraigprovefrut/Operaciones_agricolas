@@ -12,7 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
-from .routers import (admin, app_tablet, bpas, catalogos, compartido, cosecha, dashboard, empresas, fichas, lotes, pesaje,
+from .routers import (admin, app_tablet, bpas, catalogos, limpieza, compartido, cosecha, dashboard, empresas, fichas, lotes, pesaje,
                       sesion, tablets, tractores)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -51,7 +51,7 @@ def health():
 
 
 for r in (sesion, admin, catalogos, compartido, tractores, cosecha, lotes, empresas, fichas, pesaje, tablets, app_tablet,
-          dashboard, bpas):
+          dashboard, bpas, limpieza):
     app.include_router(r.router)
 
 

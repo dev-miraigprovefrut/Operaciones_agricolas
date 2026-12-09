@@ -67,7 +67,7 @@ function Bpas() {
   return (
     <>
       <div className="page-header">
-        <h1><i className='bx bx-clipboard'></i> Reporte BPAs</h1>
+        <h1><i className='bx bx-clipboard'></i> Incumplimientos BPA</h1>
         <p className="page-subtitle">Buenas Prácticas Agrícolas — {filtrados.length} reporte(s)</p>
       </div>
 
@@ -76,7 +76,7 @@ function Bpas() {
         <div><label className="form-label">Hasta</label><input type="date" className="form-control" value={hasta} onChange={e => setHasta(e.target.value)} /></div>
         <div style={{ flex: '1 1 220px' }}><label className="form-label">Buscar</label>
           <input className="form-control" value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Persona, cédula o quién reportó" /></div>
-        <div><label className="form-label">Falta</label>
+        <div><label className="form-label">Incumplimiento</label>
           <select className="form-control" value={falta} onChange={e => setFalta(e.target.value)}>
             <option value="">Todas</option>
             {FALTAS_BPA.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
@@ -92,7 +92,7 @@ function Bpas() {
       <div className="tabla-container">
         <table className="tabla">
           <thead>
-            <tr><th>Fecha</th><th>Persona</th><th>Faltas</th><th>Observaciones</th><th>Fotos</th><th>Reportó</th><th></th></tr>
+            <tr><th>Fecha</th><th>Persona</th><th>Incumplimiento</th><th>Observaciones</th><th>Fotos</th><th>Reportó</th><th></th></tr>
           </thead>
           <tbody>
             {filtrados.length === 0 && <tr><td colSpan={7} style={{ textAlign: 'center', opacity: 0.7 }}>{cargando ? 'Cargando…' : 'Sin reportes en estas fechas'}</td></tr>}

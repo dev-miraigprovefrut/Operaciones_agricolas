@@ -493,17 +493,6 @@ CREATE TABLE IF NOT EXISTS cosecha_auditoria (
 );
 CREATE INDEX IF NOT EXISTS ix_cosecha_auditoria ON cosecha_auditoria (id_cosecha_transporte);
 
--- ------------------------------- checklist de limpieza y desinfeccion (BPA)
--- Se llena al crear la ficha de cosecha, ANTES de empezar a cosechar (la app
--- no deja guardar el camion sin el). «Gavetas» reemplaza a seg_limpieza_bines
--- (que se sigue llenando igual para los reportes viejos).
-ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_gavetas       BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_herramientas  BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_chimbuzos     BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_observaciones TEXT;
-ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_foto_url      TEXT;   -- lista de URLs (JSON), igual que seg_foto_url
-ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_fecha         TIMESTAMP;
-
 -- ------------------------------------------------ BPAs: faltas del personal
 -- La persona es del maestro Personas (Nintanga): solo id_persona y cedula.
 CREATE TABLE IF NOT EXISTS bpa_reporte (
@@ -538,3 +527,35 @@ CREATE TABLE IF NOT EXISTS bpa_reporte_foto (
     fecha_creacion      TIMESTAMP    NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_bpa_reporte_foto ON bpa_reporte_foto (id_bpa_reporte);
+
+-- --------------- checklist de limpieza y desinfeccion (registro aparte)
+-- Lo llena el supervisor antes de iniciar la cosecha del dia (la app lo pide
+-- antes de la primera ficha). No es de la ficha del camion ni de BPAs.
+CREATE TABLE IF NOT EXISTS checklist_limpieza (
+    id_checklist_limpieza BIGSERIAL    PRIMARY KEY,
+    tenant_id             BIGINT       NOT NULL DEFAULT 1,
+    numero_empresa        VARCHAR(10)  NOT NULL DEFAULT '222',
+    fecha                 TIMESTAMP    NOT NULL DEFAULT now(),
+    gavetas               BOOLEAN      NOT NULL DEFAULT false,
+    herramientas          BOOLEAN      NOT NULL DEFAULT false,
+    chimbuzos             BOOLEAN      NOT NULL DEFAULT false,
+    observaciones         TEXT,
+    cliente_id            VARCHAR(40),            -- id del celular (reintentos sin internet)
+    creado_por            VARCHAR(150) NOT NULL,  -- login HUB de quien lo hizo
+    fecha_creacion        TIMESTAMP    NOT NULL DEFAULT now(),
+    estado                VARCHAR(10)  NOT NULL DEFAULT 'ACTIVO',
+    anulado_por           VARCHAR(150),
+    fecha_anulacion       TIMESTAMP,
+    CONSTRAINT ck_checklist_limpieza_estado CHECK (estado IN ('ACTIVO', 'INACTIVO'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_checklist_limpieza_cliente ON checklist_limpieza (cliente_id) WHERE cliente_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_checklist_limpieza_fecha ON checklist_limpieza (fecha);
+CREATE INDEX IF NOT EXISTS ix_checklist_limpieza_creado_por ON checklist_limpieza (creado_por, fecha);
+
+CREATE TABLE IF NOT EXISTS checklist_limpieza_foto (
+    id_checklist_limpieza_foto BIGSERIAL    PRIMARY KEY,
+    id_checklist_limpieza      BIGINT       NOT NULL REFERENCES checklist_limpieza (id_checklist_limpieza) ON DELETE CASCADE,
+    s3_key                     VARCHAR(300) NOT NULL,
+    fecha_creacion             TIMESTAMP    NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_checklist_limpieza_foto ON checklist_limpieza_foto (id_checklist_limpieza);

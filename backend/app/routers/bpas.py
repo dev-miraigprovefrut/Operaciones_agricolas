@@ -77,7 +77,7 @@ class BpaIn(BaseModel):
     fecha: Optional[datetime] = None                                  # hora real si se hizo sin internet
 
 
-def _subir(imagen: str) -> str:
+def _subir(imagen: str, carpeta: str = S3_CARPETA) -> str:
     if len(imagen) > 6_000_000:
         raise HTTPException(413, "Foto demasiado grande")
     cab, _, datos = imagen.partition(",")
@@ -86,7 +86,7 @@ def _subir(imagen: str) -> str:
         binario = base64.b64decode(datos or cab, validate=True)
     except (binascii.Error, ValueError) as e:
         raise HTTPException(400, "Imagen invalida") from e
-    key = f"{S3_CARPETA}/{uuid.uuid4().hex}.{tipo.split('/')[1].replace('jpeg', 'jpg')}"
+    key = f"{carpeta}/{uuid.uuid4().hex}.{tipo.split('/')[1].replace('jpeg', 'jpg')}"
     try:
         _s3.upload_fileobj(io.BytesIO(binario), settings.S3_BUCKET, key, ExtraArgs={"ContentType": tipo})
     except Exception as e:  # noqa: BLE001

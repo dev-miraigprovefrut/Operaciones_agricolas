@@ -53,7 +53,7 @@ function ModalBpa({ open, onClose, onGuardado }) {
 
   const guardar = async () => {
     if (!form.persona) return Swal.fire({ icon: 'warning', title: 'Seleccione a la persona' })
-    if (!FALTAS_BPA.some(([k]) => form.faltas[k])) return Swal.fire({ icon: 'warning', title: 'Seleccione al menos una falta' })
+    if (!FALTAS_BPA.some(([k]) => form.faltas[k])) return Swal.fire({ icon: 'warning', title: 'Seleccione al menos un incumplimiento' })
     if (guardando) return
     setGuardando(true)
     const body = {
@@ -71,7 +71,7 @@ function ModalBpa({ open, onClose, onGuardado }) {
         return Swal.fire({ icon: 'error', title: 'No se guardó', text: typeof e.detail === 'string' ? e.detail : 'Revise los datos' })
       }
       if (res && res.ok) {
-        await exito('Reporte BPA guardado')
+        await exito('Incumplimiento BPA guardado')
       } else {
         // sin señal o servidor caído: queda en el celular y se envía solo
         await addToQueue(`${API_URL}/api/bpas`, 'POST', body, 'bpa', `BPA ${form.persona.nombre}`)
@@ -93,7 +93,7 @@ function ModalBpa({ open, onClose, onGuardado }) {
           background: 'var(--color-bg-white)', color: 'var(--color-text-primary)', borderRadius: 10, border: borde,
           boxShadow: 'var(--shadow-lg)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.85rem 1rem', borderBottom: borde }}>
-          <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-primary)' }}><i className='bx bx-clipboard'></i> Reporte BPA</h3>
+          <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-primary)' }}><i className='bx bx-clipboard'></i> Incumplimiento BPA</h3>
           <button className="drawer-close" onClick={cerrar} aria-label="Cerrar"><i className='bx bx-x'></i></button>
         </div>
 
@@ -128,7 +128,7 @@ function ModalBpa({ open, onClose, onGuardado }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Falta(s) encontrada(s)</label>
+            <label className="form-label">Incumplimiento detectado</label>
             <div style={{ display: 'grid', gap: '0.4rem' }}>
               {FALTAS_BPA.map(([k, t]) => (
                 <label key={k} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', padding: '0.45rem 0.6rem',
