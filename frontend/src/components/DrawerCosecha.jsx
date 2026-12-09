@@ -56,6 +56,8 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     seguridad: { chaleco: false, cofia: false, casco: false, calzadoAdecuado: false, limpiezaBines: false, materialesExtranos: false, saran: false },
     seguridadFotoUrl: '',
     seguridadObservaciones: '',
+    // Checklist de limpieza y desinfeccion (BPA): obligatorio antes de iniciar la cosecha
+    limpiezaHecha: false, limpieza: { gavetas: false, herramientas: false, chimbuzos: false }, limpiezaObservaciones: '', limpiezaFotoUrl: '', limpiezaFecha: null, fotosPendientesLimpieza: [],
     pesoEntrada: '',
     pesoSalida: '',
     pesoNeto: ''
@@ -185,6 +187,10 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
         },
         seguridadFotoUrl: ficha.seg_foto_url || '',
         seguridadObservaciones: ficha.seg_observaciones || '',
+        limpiezaHecha: true,
+        limpieza: { gavetas: !!ficha.limp_gavetas, herramientas: !!ficha.limp_herramientas, chimbuzos: !!ficha.limp_chimbuzos },
+        limpiezaObservaciones: ficha.limp_observaciones || '', limpiezaFotoUrl: ficha.limp_foto_url || '',
+        limpiezaFecha: ficha.limp_fecha || null, fotosPendientesLimpieza: [],
         pesoEntrada: '',
         pesoSalida: '',
         pesoNeto: ''
@@ -257,6 +263,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
       placa: '', responsable: '', nombreChofer: '', idCamion: null, idSupervisor: null, cumpleNormativas: false,
       seguridad: { chaleco: false, cofia: false, casco: false, calzadoAdecuado: false, limpiezaBines: false, materialesExtranos: false, saran: false },
       seguridadFotoUrl: '', seguridadObservaciones: '',
+      limpiezaHecha: false, limpieza: { gavetas: false, herramientas: false, chimbuzos: false }, limpiezaObservaciones: '', limpiezaFotoUrl: '', limpiezaFecha: null, fotosPendientesLimpieza: [],
       pesoEntrada: '', pesoSalida: '', pesoNeto: ''
     })
     setPlacaBusqueda('')
@@ -447,7 +454,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
         // Foto de evidencia se pide si falta marcar algun item de cumplimiento,
         // incluido "Sin materiales extraños" (si NO esta marcado significa
         // que si se encontraron materiales extraños).
-        const idsCumplimiento = ['swal-chaleco', 'swal-cofia', 'swal-casco', 'swal-calzado', 'swal-limpieza', 'swal-materiales', 'swal-saran']
+        const idsCumplimiento = ['swal-chaleco', 'swal-cofia', 'swal-casco', 'swal-calzado', 'swal-materiales', 'swal-saran']
         const actualizarVisibilidadFoto = () => {
           const faltaAlgo = idsCumplimiento.some(id => !document.getElementById(id).checked)
           const seccionFoto = document.getElementById('swal-foto-seccion')
@@ -472,9 +479,6 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
             </label>
             <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; color:#fff; font-size:0.88rem; padding:0.45rem 0.8rem; border-radius:6px; background:#2a2a3e;">
               <input type="checkbox" id="swal-calzado" ${formData.seguridad.calzadoAdecuado ? 'checked' : ''} style="width:16px;height:16px;accent-color:#7b1fa2;"> Calzado adecuado
-            </label>
-            <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; color:#fff; font-size:0.88rem; padding:0.45rem 0.8rem; border-radius:6px; background:#2a2a3e;">
-              <input type="checkbox" id="swal-limpieza" ${formData.seguridad.limpiezaBines ? 'checked' : ''} style="width:16px;height:16px;accent-color:#7b1fa2;"> Limpieza de bines
             </label>
             <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; color:#fff; font-size:0.88rem; padding:0.45rem 0.8rem; border-radius:6px; background:#2a2a3e;">
               <input type="checkbox" id="swal-materiales" ${formData.seguridad.materialesExtranos ? 'checked' : ''} style="width:16px;height:16px;accent-color:#7b1fa2;"> Sin materiales extraños
@@ -509,7 +513,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
           cofia: document.getElementById('swal-cofia').checked,
           casco: document.getElementById('swal-casco').checked,
           calzadoAdecuado: document.getElementById('swal-calzado').checked,
-          limpiezaBines: document.getElementById('swal-limpieza').checked,
+          limpiezaBines: formData.limpieza.gavetas,
           materialesExtranos: document.getElementById('swal-materiales').checked,
           saran: document.getElementById('swal-saran').checked,
           observaciones: document.getElementById('swal-observaciones').value,
@@ -557,6 +561,104 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     }
   }
 
+  // Checklist de limpieza y desinfeccion de gavetas, herramientas y chimbuzos (BPA).
+  // Se llena ANTES de iniciar la cosecha: sin el no se puede guardar el camion.
+  const abrirLimpiezaCheck = async () => {
+    const ITEMS = [['gavetas', 'Limpieza y desinfección de gavetas'], ['herramientas', 'Limpieza y desinfección de herramientas'],
+      ['chimbuzos', 'Limpieza y desinfección de chimbuzos']]
+    const fotosExistentes = parseFotos(formData.limpiezaFotoUrl)
+    const archivosNuevos = []
+    const esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+    const renderPreview = () => {
+      const preview = document.getElementById('lim-foto-preview')
+      if (!preview) return
+      const caja = (src, clave) => `<div style="position:relative;"><img src="${src}" style="width:70px;height:70px;object-fit:cover;border-radius:6px;display:block;" /><span data-quitar="${clave}" style="position:absolute;top:-6px;right:-6px;background:#dc3545;color:#fff;border-radius:50%;width:18px;height:18px;font-size:0.7rem;display:flex;align-items:center;justify-content:center;cursor:pointer;">×</span></div>`
+      preview.innerHTML = [...fotosExistentes.map((u, i) => caja(u, `e-${i}`)), ...archivosNuevos.map((a, i) => caja(a._preview || '', `n-${i}`))].join('')
+      preview.querySelectorAll('[data-quitar]').forEach(el => el.addEventListener('click', () => {
+        const [t, i] = el.getAttribute('data-quitar').split('-')
+        ;(t === 'e' ? fotosExistentes : archivosNuevos).splice(Number(i), 1)
+        renderPreview()
+      }))
+    }
+    const agregar = (files) => Array.from(files || []).forEach(file => {
+      const reader = new FileReader()
+      reader.onload = ev => { file._preview = ev.target.result; renderPreview() }
+      reader.readAsDataURL(file)
+      archivosNuevos.push(file)
+    })
+    const fila = (k, t) => `<label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; color:#fff; font-size:0.88rem; padding:0.45rem 0.8rem; border-radius:6px; background:#2a2a3e;">
+        <input type="checkbox" id="lim-${k}" ${formData.limpieza[k] ? 'checked' : ''} style="width:16px;height:16px;accent-color:#7b1fa2;"> ${t}</label>`
+
+    const { value: v } = await Swal.fire({
+      title: '🧽 Limpieza y desinfección',
+      background: '#1e1e2e', color: '#ffffff', confirmButtonColor: '#7b1fa2', confirmButtonText: 'Confirmar',
+      showCancelButton: true, cancelButtonText: 'Cancelar', cancelButtonColor: '#555', width: '420px',
+      customClass: { popup: 'swal-seguridad-popup', title: 'swal-dark-title', htmlContainer: 'swal-dark-content' },
+      html: `
+        <div style="padding:0.3rem 0;">
+          <div style="font-size:0.75rem; color:#aaa; margin-bottom:0.5rem;">Marque lo que SÍ se limpió y desinfectó antes de iniciar la cosecha. La fecha se guarda sola.</div>
+          <div style="display:flex; flex-direction:column; gap:0.4rem;">${ITEMS.map(([k, t]) => fila(k, t)).join('')}</div>
+          <div style="margin-top:0.8rem;">
+            <label style="font-size:0.75rem; margin-bottom:0.4rem; display:block; color:#aaa;">Fotografía</label>
+            <div style="display:flex; gap:0.5rem; margin-bottom:0.5rem;">
+              <label style="flex:1; text-align:center; padding:0.5rem; background:#7b1fa2; color:#fff; border-radius:6px; cursor:pointer; font-size:0.78rem;">
+                <i class='bx bx-camera'></i> Tomar foto<input type="file" id="lim-foto-camara" accept="image/*" capture="environment" style="display:none;"></label>
+              <label style="flex:1; text-align:center; padding:0.5rem; background:#444; color:#fff; border-radius:6px; cursor:pointer; font-size:0.78rem;">
+                <i class='bx bx-upload'></i> Subir foto<input type="file" id="lim-foto-galeria" accept="image/*" multiple style="display:none;"></label>
+            </div>
+            <div id="lim-foto-preview" style="display:flex; flex-wrap:wrap; gap:0.4rem;"></div>
+          </div>
+          <div style="margin-top:0.5rem;">
+            <label style="font-size:0.75rem; margin-bottom:0.2rem; display:block; color:#aaa;">Observaciones</label>
+            <input type="text" id="lim-observaciones" value="${esc(formData.limpiezaObservaciones)}" style="width:100%;padding:0.4rem 0.6rem;border-radius:6px;border:1px solid #444;background:#2a2a3e;color:#fff;font-size:0.85rem;" placeholder="Observaciones...">
+          </div>
+        </div>`,
+      didOpen: () => {
+        renderPreview()
+        ;['lim-foto-camara', 'lim-foto-galeria'].forEach(id => document.getElementById(id)
+          ?.addEventListener('change', (e) => { agregar(e.target.files); e.target.value = '' }))
+      },
+      preConfirm: async () => {
+        const marcas = Object.fromEntries(ITEMS.map(([k]) => [k, document.getElementById(`lim-${k}`).checked]))
+        const observaciones = document.getElementById('lim-observaciones').value.trim()
+        if (Object.values(marcas).some(x => !x) && !observaciones) {
+          Swal.showValidationMessage('Lo que no se limpió debe explicarse en Observaciones')
+          return false
+        }
+        const base = { marcas, observaciones, fotoUrl: JSON.stringify(fotosExistentes), pendientes: [] }
+        if (archivosNuevos.length > 0) {
+          Swal.showLoading()
+          try {
+            const urls = []
+            for (const archivo of archivosNuevos) {
+              const fd = new FormData()
+              fd.append('file', archivo)
+              const res = await fetch(`${API_URL}/api/cosecha-transp/foto-seguridad`, { method: 'POST', body: fd })
+              if (!res.ok) throw new Error('upload failed')
+              urls.push((await res.json()).url)
+            }
+            base.fotoUrl = JSON.stringify([...fotosExistentes, ...urls])
+          } catch {
+            // SIN INTERNET: se guardan comprimidas en el celular y se suben al sincronizar
+            try { base.pendientes = await Promise.all(archivosNuevos.map(a => comprimirFoto(a))) } catch {
+              Swal.showValidationMessage('No se pudieron guardar las fotos. Intenta de nuevo.')
+              return false
+            }
+          }
+        }
+        return base
+      }
+    })
+    if (v) {
+      setFormData(prev => ({
+        ...prev, limpiezaHecha: true, limpieza: v.marcas, limpiezaObservaciones: v.observaciones,
+        limpiezaFotoUrl: v.fotoUrl, limpiezaFecha: ahoraLocal(),
+        seguridad: { ...prev.seguridad, limpiezaBines: v.marcas.gavetas },
+        fotosPendientesLimpieza: [...(prev.fotosPendientesLimpieza || []), ...v.pendientes]
+      }))
+    }
+  }
+
   const handleGuardarCamion = async () => {
     // Guarda contra doble/triple tap en pantalla tactil -- sin esto, cada
     // toque de mas antes de que termine el POST creaba una ficha "Activo"
@@ -575,7 +677,10 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
         seg_chaleco: formData.seguridad.chaleco, seg_cofia: formData.seguridad.cofia, seg_casco: formData.seguridad.casco,
         seg_calzado_adecuado: formData.seguridad.calzadoAdecuado, seg_limpieza_bines: formData.seguridad.limpiezaBines,
         seg_materiales_extranos: formData.seguridad.materialesExtranos, seg_saran: formData.seguridad.saran,
-        seg_foto_url: formData.seguridadFotoUrl, seg_observaciones: formData.seguridadObservaciones, productos: [],
+        seg_foto_url: formData.seguridadFotoUrl, seg_observaciones: formData.seguridadObservaciones,
+        limp_gavetas: formData.limpieza.gavetas, limp_herramientas: formData.limpieza.herramientas,
+        limp_chimbuzos: formData.limpieza.chimbuzos, limp_observaciones: formData.limpiezaObservaciones,
+        limp_foto_url: formData.limpiezaFotoUrl, limp_fecha: formData.limpiezaFecha, productos: [],
       }
       await guardarFichaLocal(local)
       setFichaCreada(local)
@@ -599,6 +704,12 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
           seg_saran: formData.seguridad.saran,
           seg_foto_url: formData.seguridadFotoUrl,
           seg_observaciones: formData.seguridadObservaciones,
+          limp_gavetas: formData.limpieza.gavetas,
+          limp_herramientas: formData.limpieza.herramientas,
+          limp_chimbuzos: formData.limpieza.chimbuzos,
+          limp_observaciones: formData.limpiezaObservaciones,
+          limp_foto_url: formData.limpiezaFotoUrl,
+          limp_fecha: formData.limpiezaFecha,
           estado: 'Activo'
         })
       }, 'Guardar datos del camión')
@@ -611,6 +722,11 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
       for (const imagen of (formData.fotosPendientes || [])) {
         await addToQueue(`${API_URL}/api/cosecha-transp/foto-pendiente`, 'POST',
           idServidor ? { id_transporte: idServidor, imagen } : { cliente_transporte: cliente_id, imagen }, 'cosecha', 'Foto de seguridad')
+      }
+      for (const imagen of (formData.fotosPendientesLimpieza || [])) {
+        await addToQueue(`${API_URL}/api/cosecha-transp/foto-pendiente`, 'POST',
+          { ...(idServidor ? { id_transporte: idServidor } : { cliente_transporte: cliente_id }), imagen, destino: 'limpieza' },
+          'cosecha', 'Foto de limpieza')
       }
       if (response) await exito('Datos del camión guardados')
       else await exito('Guardado en el celular — se enviará cuando haya señal')
@@ -730,7 +846,7 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
     onClose()
   }
 
-  const paso1Valido = formData.idCamion && formData.cumpleNormativas
+  const paso1Valido = formData.idCamion && formData.cumpleNormativas && formData.limpiezaHecha
   const fichaEnviada = ficha?.estado === 'Enviado'
 
   return (
@@ -852,6 +968,14 @@ function DrawerCosecha({ open, onClose, ficha, onSaved }) {
                     background: formData.cumpleNormativas ? '#28a745' : undefined, color: formData.cumpleNormativas ? 'white' : undefined, border: formData.cumpleNormativas ? 'none' : undefined }}>
                   <i className={`bx ${formData.cumpleNormativas ? 'bx-check-shield' : 'bx-shield-quarter'}`}></i>
                   {formData.cumpleNormativas ? 'Seguridad ✓ Completado' : 'Medidas de Seguridad'}
+                </button>
+              </div>
+              <div className="form-group">
+                <button type="button" className="btn btn-secondary" onClick={abrirLimpiezaCheck}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
+                    background: formData.limpiezaHecha ? '#28a745' : undefined, color: formData.limpiezaHecha ? 'white' : undefined, border: formData.limpiezaHecha ? 'none' : undefined }}>
+                  <i className={`bx ${formData.limpiezaHecha ? 'bx-check-circle' : 'bx-spray-can'}`}></i>
+                  {formData.limpiezaHecha ? 'Limpieza y desinfección ✓' : 'Limpieza y desinfección (obligatorio)'}
                 </button>
               </div>
             </div>

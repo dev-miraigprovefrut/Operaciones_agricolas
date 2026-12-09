@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import ActividadesTractores from './pages/ActividadesTractores'
 import RegistrarActTractores from './pages/RegistrarActTractores'
 import FichaCosecha from './pages/FichaCosecha'
+import Bpas from './pages/Bpas'
 import ReporteActividades from './pages/ReporteActividades'
 import FichasAplicacion from './pages/FichasAplicacion'
 import VincularTablet from './pages/VincularTablet'
@@ -345,6 +346,7 @@ function App() {
                   <Route path="/registrar/actividades" element={<RegistrarActTractores key="tractores" equipo="Tractores" />} />
                   <Route path="/registrar/dron" element={<RegistrarActTractores key="drones" equipo="Drones" />} />
                   <Route path="/registrar/cosecha" element={<FichaCosecha />} />
+                  <Route path="/registrar/bpas" element={<Bpas />} />
                   {/* Ingreso */}
                   <Route path="/ingreso/actividades" element={<div>Ingreso Actividades - En construcción</div>} />
                   {/* Reportes */}

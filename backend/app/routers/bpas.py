@@ -1,0 +1,194 @@
+"""BPAs (Buenas Practicas Agricolas): reporte de irregularidades del personal
+de Nintanga en campo. La persona se elige del maestro Personas (solo se guarda
+su id_persona y cedula); la fecha la pone el sistema. La foto llega en el mismo
+envio (base64) para que el registro funcione igual sin internet (cola del
+celular)."""
+import base64
+import binascii
+import io
+import logging
+import uuid
+from datetime import date, datetime, timedelta
+from typing import List, Optional
+
+import boto3
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..auth import Usuario, requiere
+from ..clients import personas
+from ..config import settings
+from ..database import get_db
+from .tractores import _fecha_evento
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/bpas")
+_s3 = boto3.client("s3", **settings.aws_kwargs())
+S3_CARPETA = "bpas"
+
+ESCRIBIR = requiere("registrar_cosecha")
+LEER = requiere("registrar_cosecha", "reportes_cosecha", "reportes_seguridad")
+
+# clave -> texto (mismo orden que el formulario)
+FALTAS = {
+    "falta_alimentos_lote": "Alimentos dentro del lote",
+    "falta_cofia": "Uso de cofia",
+    "falta_accesorios": "Uso de accesorios personales",
+    "falta_guantes_herramientas": "Estado de guantes y herramientas",
+    "falta_higiene": "Higiene personal",
+}
+
+
+def _personal() -> list[dict]:
+    try:
+        gente = personas.catalogo_empresa()
+    except personas.PersonasError as e:
+        raise HTTPException(502, e.detalle)
+    return [e for e in gente if e.get("activo") and e.get("cedula")]
+
+
+@router.get("/personal")
+def personal(_: Usuario = Depends(LEER)):
+    """Personal ACTIVO de Nintanga (maestro Personas) para elegir a quien se reporta."""
+    out = [{"id_persona": e.get("id_persona"), "cedula": e["cedula"], "nombre": e.get("nombre_completo") or "",
+            "cargo": e.get("cargo_nombre") or ""} for e in _personal()]
+    return sorted(out, key=lambda e: e["nombre"])
+
+
+@router.get("/faltas")
+def faltas(_: Usuario = Depends(LEER)):
+    return [{"clave": k, "texto": v} for k, v in FALTAS.items()]
+
+
+class BpaIn(BaseModel):
+    cedula: str = Field(min_length=5, max_length=20)
+    falta_alimentos_lote: bool = False
+    falta_cofia: bool = False
+    falta_accesorios: bool = False
+    falta_guantes_herramientas: bool = False
+    falta_higiene: bool = False
+    observaciones: Optional[str] = Field(None, max_length=2000)
+    imagenes: List[str] = Field(default_factory=list, max_length=6)   # data URLs (jpeg comprimido en el celular)
+    cliente_id: Optional[str] = Field(None, max_length=40)            # reintentos de la cola offline
+    fecha: Optional[datetime] = None                                  # hora real si se hizo sin internet
+
+
+def _subir(imagen: str) -> str:
+    if len(imagen) > 6_000_000:
+        raise HTTPException(413, "Foto demasiado grande")
+    cab, _, datos = imagen.partition(",")
+    tipo = "image/png" if "png" in cab else "image/webp" if "webp" in cab else "image/jpeg"
+    try:
+        binario = base64.b64decode(datos or cab, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(400, "Imagen invalida") from e
+    key = f"{S3_CARPETA}/{uuid.uuid4().hex}.{tipo.split('/')[1].replace('jpeg', 'jpg')}"
+    try:
+        _s3.upload_fileobj(io.BytesIO(binario), settings.S3_BUCKET, key, ExtraArgs={"ContentType": tipo})
+    except Exception as e:  # noqa: BLE001
+        logger.exception("S3 upload (bpa)")
+        raise HTTPException(502, "Error subiendo la foto") from e
+    return key
+
+
+def _ya(db: Session, cliente_id: Optional[str]):
+    if not cliente_id:
+        return None
+    return db.execute(text("SELECT id_bpa_reporte FROM bpa_reporte WHERE cliente_id = :c"), {"c": cliente_id}).scalar()
+
+
+@router.post("")
+def crear(data: BpaIn, db: Session = Depends(get_db), user: Usuario = Depends(ESCRIBIR)):
+    ya = _ya(db, data.cliente_id)
+    if ya:
+        return {"id": ya, "message": "Reporte BPA registrado"}
+    marcadas = [k for k in FALTAS if getattr(data, k)]
+    if not marcadas:
+        raise HTTPException(400, "Seleccione al menos una falta")
+    cedula = data.cedula.strip()
+    persona = next((e for e in _personal() if e["cedula"] == cedula), None)
+    if persona is None:
+        raise HTTPException(404, "La persona no está en el personal activo de Nintanga")
+    id_persona = persona.get("id_persona")
+    if not id_persona:
+        p = personas.por_cedula(cedula)
+        id_persona = p and p.get("id_persona")
+    keys = [_subir(i) for i in data.imagenes if i]
+    try:
+        row = db.execute(text(f"""
+            INSERT INTO bpa_reporte (id_persona, cedula, fecha, {', '.join(FALTAS)}, observaciones,
+                                     cliente_id, creado_por)
+            VALUES (:id_persona, :cedula, :fecha, {', '.join(':' + k for k in FALTAS)}, :obs,
+                    :cliente_id, :creado_por)
+            RETURNING id_bpa_reporte"""), {
+            "id_persona": id_persona, "cedula": cedula, "fecha": _fecha_evento(data.fecha),
+            **{k: getattr(data, k) for k in FALTAS}, "obs": (data.observaciones or "").strip() or None,
+            "cliente_id": data.cliente_id, "creado_por": user.username}).scalar()
+        for k in keys:
+            db.execute(text("INSERT INTO bpa_reporte_foto (id_bpa_reporte, s3_key) VALUES (:id, :k)"),
+                       {"id": row, "k": k})
+        db.commit()
+    except IntegrityError:       # el mismo envio llego dos veces a la vez
+        db.rollback()
+        ya = _ya(db, data.cliente_id)
+        if not ya:
+            raise
+        return {"id": ya, "message": "Reporte BPA registrado"}
+    return {"id": row, "message": "Reporte BPA registrado"}
+
+
+@router.get("")
+def listar(desde: Optional[date] = None, hasta: Optional[date] = None, cedula: Optional[str] = None,
+           db: Session = Depends(get_db), _: Usuario = Depends(LEER)):
+    hasta = hasta or date.today()
+    desde = desde or hasta - timedelta(days=30)
+    filtro, params = "", {"desde": desde, "hasta": hasta + timedelta(days=1)}
+    if cedula:
+        filtro, params["cedula"] = "AND b.cedula = :cedula", cedula.strip()
+    rows = db.execute(text(f"""
+        SELECT b.id_bpa_reporte, b.id_persona, b.cedula, b.fecha, {', '.join('b.' + k for k in FALTAS)},
+               b.observaciones, b.creado_por,
+               (SELECT array_agg(f.s3_key ORDER BY f.id_bpa_reporte_foto) FROM bpa_reporte_foto f
+                 WHERE f.id_bpa_reporte = b.id_bpa_reporte) AS fotos
+        FROM bpa_reporte b WHERE b.estado = 'ACTIVO' AND b.fecha >= :desde AND b.fecha < :hasta {filtro}
+        ORDER BY b.fecha DESC LIMIT 2000"""), params).mappings().all()
+    try:
+        nombres = {e["cedula"]: e.get("nombre_completo") or "" for e in _personal()}
+    except HTTPException:
+        nombres = {}
+    out = []
+    for r in rows:
+        out.append({
+            "id": r["id_bpa_reporte"], "cedula": r["cedula"], "nombre": nombres.get(r["cedula"], ""),
+            "fecha": r["fecha"], "faltas": [FALTAS[k] for k in FALTAS if r[k]],
+            **{k: bool(r[k]) for k in FALTAS}, "observaciones": r["observaciones"] or "",
+            "fotos": [f"/api/bpas/foto/{k}" for k in (r["fotos"] or [])],
+            "creado_por": r["creado_por"]})
+    return out
+
+
+@router.get("/foto/{key:path}")
+def ver_foto(key: str, _: Usuario = Depends(LEER)):
+    if not key.startswith(f"{S3_CARPETA}/") or ".." in key:
+        raise HTTPException(400, "Ruta invalida")
+    try:
+        obj = _s3.get_object(Bucket=settings.S3_BUCKET, Key=key)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(404, "Foto no encontrada")
+    return StreamingResponse(obj["Body"], media_type=obj.get("ContentType") or "image/jpeg",
+                             headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.delete("/{id_bpa}")
+def anular(id_bpa: int, db: Session = Depends(get_db), user: Usuario = Depends(requiere("reportes_seguridad"))):
+    """Anula un reporte cargado por error (queda en la base como INACTIVO)."""
+    r = db.execute(text("UPDATE bpa_reporte SET estado = 'INACTIVO', anulado_por = :u, fecha_anulacion = now() "
+                        "WHERE id_bpa_reporte = :id AND estado = 'ACTIVO'"), {"id": id_bpa, "u": user.username})
+    if not r.rowcount:
+        raise HTTPException(404, "Reporte no encontrado")
+    db.commit()
+    return {"ok": True}

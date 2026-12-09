@@ -64,6 +64,7 @@ class FotoPendienteIn(BaseModel):
     id_transporte: Optional[int] = None
     cliente_transporte: Optional[str] = None
     imagen: str = Field(max_length=6_000_000)      # data URL base64 (jpeg comprimido en el celular)
+    destino: str = "seguridad"                      # seguridad | limpieza (checklist de limpieza y desinfeccion)
 
 
 @router.post("/cosecha-transp/foto-pendiente")
@@ -87,14 +88,15 @@ def subir_foto_pendiente(data: FotoPendienteIn, request: Request, db: Session = 
         logger.exception("S3 upload (foto pendiente)")
         raise HTTPException(502, "Error subiendo imagen") from e
     url = f"{str(request.base_url).rstrip('/')}/api/media/foto-seguridad/{key}"
-    actual = db.execute(text("SELECT seg_foto_url FROM cosecha_transporte WHERE id_cosecha_transporte = :id"),
+    col = "limp_foto_url" if data.destino == "limpieza" else "seg_foto_url"
+    actual = db.execute(text(f"SELECT {col} FROM cosecha_transporte WHERE id_cosecha_transporte = :id"),
                         {"id": id_t}).scalar() or ""
     try:
         fotos = json.loads(actual) if actual.strip().startswith("[") else ([actual] if actual.startswith("http") else [])
     except ValueError:
         fotos = []
     fotos.append(url)
-    db.execute(text("UPDATE cosecha_transporte SET seg_foto_url = :f WHERE id_cosecha_transporte = :id"),
+    db.execute(text(f"UPDATE cosecha_transporte SET {col} = :f WHERE id_cosecha_transporte = :id"),
                {"f": json.dumps(fotos), "id": id_t})
     db.commit()
     return {"url": url}
@@ -129,6 +131,13 @@ class TransporteIn(BaseModel):
     seg_comentario: Optional[str] = None
     seg_observaciones: Optional[str] = None
     seg_foto_url: Optional[str] = None
+    # Checklist de limpieza y desinfeccion (BPA): obligatorio antes de iniciar la cosecha
+    limp_gavetas: bool = False
+    limp_herramientas: bool = False
+    limp_chimbuzos: bool = False
+    limp_observaciones: Optional[str] = None
+    limp_foto_url: Optional[str] = None
+    limp_fecha: Optional[datetime] = None
     estado: str = "Activo"
     # Trabajo SIN INTERNET: id que genera el celular (reintentos idempotentes) y hora real
     cliente_id: Optional[str] = Field(None, max_length=40)
@@ -137,6 +146,8 @@ class TransporteIn(BaseModel):
 
 _SEG = ["seg_chaleco", "seg_cofia", "seg_casco", "seg_calzado_adecuado", "seg_limpieza_bines",
         "seg_materiales_extranos", "seg_saran"]
+_LIMP = ["limp_gavetas", "limp_herramientas", "limp_chimbuzos"]
+_LIMP_TXT = ["limp_observaciones", "limp_foto_url", "limp_fecha"]
 
 
 @router.post("/cosecha-transp")
@@ -150,8 +161,11 @@ def crear_transporte(data: TransporteIn, db: Session = Depends(get_db),
         if ya:
             return {"id": ya, "message": "Transporte creado"}
     cols = ["id_camion", "id_supervisor", "propietario", "placa", "nombre_chofer", *_SEG, "seg_comentario",
-            "seg_observaciones", "seg_foto_url", "estado", "cliente_id"]
+            "seg_observaciones", "seg_foto_url", *_LIMP, *_LIMP_TXT, "estado", "cliente_id"]
     valores = {c: getattr(data, c) for c in cols}
+    valores["limp_fecha"] = _fecha_evento(data.limp_fecha) if data.limp_fecha else None
+    # «Limpieza de bines» de Seguridad se reemplazo por «Gavetas» del checklist de limpieza
+    valores["seg_limpieza_bines"] = bool(data.limp_gavetas or data.seg_limpieza_bines)
     try:
         row = db.execute(text(f"""
             INSERT INTO cosecha_transporte ({', '.join(cols)}, fecha_creacion, creado_por)
@@ -278,7 +292,9 @@ def listar_transportes(request: Request, db: Session = Depends(get_db), user: Us
                c.estado AS estado_producto,
                c.numeracion AS prod_numeracion, c.num_guia,
                t.seg_chaleco, t.seg_cofia, t.seg_casco, t.seg_calzado_adecuado, t.seg_limpieza_bines,
-               t.seg_materiales_extranos, t.seg_saran, t.seg_comentario, t.seg_observaciones, t.seg_foto_url
+               t.seg_materiales_extranos, t.seg_saran, t.seg_comentario, t.seg_observaciones, t.seg_foto_url,
+               t.limp_gavetas, t.limp_herramientas, t.limp_chimbuzos, t.limp_observaciones, t.limp_foto_url,
+               t.limp_fecha
         FROM cosecha_transporte t
         LEFT JOIN supervisor s ON s.id_supervisor = t.id_supervisor
         LEFT JOIN proyecto pr ON pr.id_proyecto = s.id_proyecto
@@ -303,7 +319,9 @@ def listar_transportes(request: Request, db: Session = Depends(get_db), user: Us
                 "recibido_por": r["recibido_por"] or "", "hora_ingreso": r["hora_ingreso"] or "",
                 "numeracion": "", **{k: r[k] for k in _SEG},
                 "seg_comentario": r["seg_comentario"] or "", "seg_observaciones": r["seg_observaciones"] or "",
-                "seg_foto_url": r["seg_foto_url"] or "", "productos": []}
+                "seg_foto_url": r["seg_foto_url"] or "", **{k: bool(r[k]) for k in _LIMP},
+                "limp_observaciones": r["limp_observaciones"] or "", "limp_foto_url": r["limp_foto_url"] or "",
+                "limp_fecha": r["limp_fecha"], "productos": []}
         if r["responsable"] and not f["supervisor_nombre"]:
             f["supervisor_nombre"] = r["responsable"]
         if r["producto_id"]:
@@ -610,17 +628,18 @@ def corregir(id_transp: int, data: Optional[dict] = None, db: Session = Depends(
                         "WHERE id_cosecha_transporte = :id"), {"id": id_transp, "o": obs})
         nuevo_id = db.execute(text(f"""
             INSERT INTO cosecha_transporte (id_camion, propietario, placa, nombre_chofer, {', '.join(_SEG)},
-                seg_comentario, seg_observaciones, seg_foto_url, estado, fecha_creacion, fecha_salida, planta,
-                id_correccion)
+                seg_comentario, seg_observaciones, seg_foto_url, {', '.join(_LIMP + _LIMP_TXT)},
+                estado, fecha_creacion, fecha_salida, planta, id_correccion)
             VALUES (:id_camion, :propietario, :placa, :nombre_chofer, {', '.join(':' + s for s in _SEG)},
-                :seg_comentario, :seg_observaciones, :seg_foto_url, 'Corregida', :fc, :fecha_salida, :planta,
-                :correccion)
+                :seg_comentario, :seg_observaciones, :seg_foto_url, {', '.join(':' + s for s in _LIMP + _LIMP_TXT)},
+                'Corregida', :fc, :fecha_salida, :planta, :correccion)
             RETURNING id_cosecha_transporte"""), {
             "id_camion": camion.get("id_camion") or orig.get("id_camion"),
             "propietario": camion.get("propietario") or orig.get("propietario") or "",
             "placa": camion.get("placa") or orig.get("placa") or "",
             "nombre_chofer": camion.get("nombre_chofer") or orig.get("nombre_chofer") or "",
             **{s: bool(orig.get(s)) for s in _SEG},
+            **{s: bool(orig.get(s)) for s in _LIMP}, **{s: orig.get(s) for s in _LIMP_TXT},
             "seg_comentario": orig.get("seg_comentario") or "", "seg_observaciones": orig.get("seg_observaciones") or "",
             "seg_foto_url": orig.get("seg_foto_url") or "", "fc": ahora_ecuador(), "fecha_salida": orig.get("fecha_salida"),
             "planta": orig.get("planta") or "", "correccion": id_transp}).scalar()
@@ -733,7 +752,7 @@ def poner_fecha_salida(id_transp: int, data: dict, db: Session = Depends(get_db)
 
 @router.patch("/cosecha-transp/{id_transp}/seguridad")
 def editar_seguridad(id_transp: int, data: dict, db: Session = Depends(get_db), _: Usuario = Depends(SEGURIDAD)):
-    sets = {k: v for k, v in data.items() if k in (*_SEG, "seg_observaciones")}
+    sets = {k: v for k, v in data.items() if k in (*_SEG, "seg_observaciones", *_LIMP, "limp_observaciones")}
     if not sets:
         raise HTTPException(400, "No hay campos validos para actualizar")
     _existe(db.execute(text(f"UPDATE cosecha_transporte SET {', '.join(f'{k} = :{k}' for k in sets)} "

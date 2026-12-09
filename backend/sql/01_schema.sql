@@ -492,3 +492,49 @@ CREATE TABLE IF NOT EXISTS cosecha_auditoria (
     fecha                 TIMESTAMP    NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_cosecha_auditoria ON cosecha_auditoria (id_cosecha_transporte);
+
+-- ------------------------------- checklist de limpieza y desinfeccion (BPA)
+-- Se llena al crear la ficha de cosecha, ANTES de empezar a cosechar (la app
+-- no deja guardar el camion sin el). «Gavetas» reemplaza a seg_limpieza_bines
+-- (que se sigue llenando igual para los reportes viejos).
+ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_gavetas       BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_herramientas  BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_chimbuzos     BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_observaciones TEXT;
+ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_foto_url      TEXT;   -- lista de URLs (JSON), igual que seg_foto_url
+ALTER TABLE cosecha_transporte ADD COLUMN IF NOT EXISTS limp_fecha         TIMESTAMP;
+
+-- ------------------------------------------------ BPAs: faltas del personal
+-- La persona es del maestro Personas (Nintanga): solo id_persona y cedula.
+CREATE TABLE IF NOT EXISTS bpa_reporte (
+    id_bpa_reporte             BIGSERIAL    PRIMARY KEY,
+    tenant_id                  BIGINT       NOT NULL DEFAULT 1,
+    numero_empresa             VARCHAR(10)  NOT NULL DEFAULT '222',
+    id_persona                 BIGINT,
+    cedula                     VARCHAR(20)  NOT NULL,
+    fecha                      TIMESTAMP    NOT NULL DEFAULT now(),
+    falta_alimentos_lote       BOOLEAN      NOT NULL DEFAULT false,
+    falta_cofia                BOOLEAN      NOT NULL DEFAULT false,
+    falta_accesorios           BOOLEAN      NOT NULL DEFAULT false,
+    falta_guantes_herramientas BOOLEAN      NOT NULL DEFAULT false,
+    falta_higiene              BOOLEAN      NOT NULL DEFAULT false,
+    observaciones              TEXT,
+    cliente_id                 VARCHAR(40),            -- id del celular (reintentos sin internet)
+    creado_por                 VARCHAR(150) NOT NULL,  -- login HUB de quien reporta
+    fecha_creacion             TIMESTAMP    NOT NULL DEFAULT now(),
+    estado                     VARCHAR(10)  NOT NULL DEFAULT 'ACTIVO',
+    anulado_por                VARCHAR(150),
+    fecha_anulacion            TIMESTAMP,
+    CONSTRAINT ck_bpa_reporte_estado CHECK (estado IN ('ACTIVO', 'INACTIVO'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_bpa_reporte_cliente ON bpa_reporte (cliente_id) WHERE cliente_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_bpa_reporte_fecha ON bpa_reporte (fecha);
+CREATE INDEX IF NOT EXISTS ix_bpa_reporte_cedula ON bpa_reporte (cedula);
+
+CREATE TABLE IF NOT EXISTS bpa_reporte_foto (
+    id_bpa_reporte_foto BIGSERIAL    PRIMARY KEY,
+    id_bpa_reporte      BIGINT       NOT NULL REFERENCES bpa_reporte (id_bpa_reporte) ON DELETE CASCADE,
+    s3_key              VARCHAR(300) NOT NULL,
+    fecha_creacion      TIMESTAMP    NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_bpa_reporte_foto ON bpa_reporte_foto (id_bpa_reporte);

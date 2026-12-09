@@ -10,7 +10,9 @@ const NORMAS = [
   { key: 'seg_cofia', label: 'Cofia', short: 'Cofia', icon: 'bx bx-hard-hat' },
   { key: 'seg_casco', label: 'Casco', short: 'Casco', icon: 'bx bx-shield-quarter' },
   { key: 'seg_calzado_adecuado', label: 'Calzado adecuado', short: 'Calzado A.', icon: 'bx bx-walk' },
-  { key: 'seg_limpieza_bines', label: 'Limpieza de bines', short: 'Limpieza B.', icon: 'bx bx-droplet' },
+  { key: 'limp_gavetas', label: 'Limpieza y desinfección de gavetas', short: 'Gavetas', icon: 'bx bx-droplet' },
+  { key: 'limp_herramientas', label: 'Limpieza y desinfección de herramientas', short: 'Herram.', icon: 'bx bx-wrench' },
+  { key: 'limp_chimbuzos', label: 'Limpieza y desinfección de chimbuzos', short: 'Chimbuzos', icon: 'bx bx-spray-can' },
   { key: 'seg_materiales_extranos', label: 'Sin materiales extraños', short: 'Sin Mat. Ext.', icon: 'bx bx-search-alt' },
   { key: 'seg_saran', label: 'Saran', short: 'Saran', icon: 'bx bx-layer' },
 ]
