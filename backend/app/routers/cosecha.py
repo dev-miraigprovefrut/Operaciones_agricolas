@@ -470,6 +470,24 @@ def poner_peso(item_id: int, data: dict, db: Session = Depends(get_db), user: Us
     return {"message": "Peso actualizado"}
 
 
+@router.put("/cosecha-productos/item/{item_id}/guia")
+def corregir_guia(item_id: int, data: dict, db: Session = Depends(get_db), user: Usuario = Depends(ESCRIBIR)):
+    """Corrige el N. de la ficha fisica (talonario) mal digitado. No marca la ficha como Falla."""
+    guia = _limpiar_guia(str(data.get("num_guia") or ""))
+    if not guia:
+        raise HTTPException(422, "Ingrese el número de la ficha física")
+    p = db.execute(text("SELECT id_cosecha_transporte, num_guia FROM cosecha WHERE id_cosecha = :id"),
+                   {"id": item_id}).first()
+    if not p:
+        raise HTTPException(404, "Producto no encontrado")
+    _ficha_propia(db, user, p[0])
+    _auditar(db, p[0], "NUM_GUIA", user, antes={"id_cosecha": item_id, "num_guia": p[1]},
+             despues={"id_cosecha": item_id, "num_guia": guia})
+    db.execute(text("UPDATE cosecha SET num_guia = :g WHERE id_cosecha = :id"), {"g": guia, "id": item_id})
+    db.commit()
+    return {"message": "Número de ficha actualizado", "num_guia": guia}
+
+
 # ------------------------------------------------------------ flujo de ficha
 def _existe(result) -> None:
     if result.rowcount == 0:
@@ -627,9 +645,10 @@ def corregir(id_transp: int, data: Optional[dict] = None, db: Session = Depends(
         for i, p in enumerate(prods):
             e = editados[i] if editados and i < len(editados) else {}
             db.execute(text("""INSERT INTO cosecha (id_cosecha_transporte, producto, lote, variedad, cantidad, orden_cultivo,
-                    centro_costos, ubicacion, responsable, peso, num_ficha, numeracion)
+                    centro_costos, ubicacion, responsable, peso, num_ficha, numeracion, num_guia)
                 VALUES (:t, :producto, :lote, :variedad, :cantidad, :orden_cultivo, :centro_costos, :ubicacion,
-                    :responsable, :peso, :num_ficha, :numeracion)"""), {
+                    :responsable, :peso, :num_ficha, :numeracion, :num_guia)"""), {
+                "num_guia": _limpiar_guia(str(e.get("num_guia") or "")) or p.get("num_guia"),
                 "t": nuevo_id, "producto": e.get("producto") or p.get("producto") or "",
                 "lote": e.get("lote") or p.get("lote") or "", "variedad": e.get("variedad") or p.get("variedad") or "",
                 "cantidad": int(e.get("cantidad", p.get("cantidad", 0)) or 0),

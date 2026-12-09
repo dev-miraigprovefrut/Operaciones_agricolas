@@ -280,7 +280,14 @@ function ReportesCosecha() {
       return (p.producto || '') !== (o.producto || '') || (p.lote || '') !== (o.lote || '') || (p.variedad || '') !== (o.variedad || '') ||
         String(p.cantidad || 0) !== String(o.cantidad || 0) || String(p.peso || '') !== String(o.peso || '') || (p.num_ficha || '') !== (o.num_ficha || '')
     })
-    return camionCambio || prodsCambio
+    return camionCambio || prodsCambio || guiasCambiadas().length > 0
+  }
+
+  // productos a los que solo se les corrigio el N° de la ficha fisica (talonario)
+  const guiasCambiadas = () => {
+    if (!fichaEditar) return []
+    const orig = fichaEditar.productos || []
+    return productosEdit.filter((p, i) => p.id && String(p.num_guia || '').trim() !== String(orig[i]?.num_guia || '').trim())
   }
 
   const handleRestaurar = async () => {
@@ -342,6 +349,32 @@ function ReportesCosecha() {
 
   const handleGuardar = async () => {
     if (!fichaEditar || !hayCambios()) return
+    const guias = guiasCambiadas()
+    const orig = fichaEditar.productos || []
+    const soloGuia = guias.length > 0 && !productosEdit.some((p, i) => (
+      (p.producto || '') !== (orig[i]?.producto || '') || (p.lote || '') !== (orig[i]?.lote || '') || (p.variedad || '') !== (orig[i]?.variedad || '') ||
+      String(p.cantidad || 0) !== String(orig[i]?.cantidad || 0) || String(p.peso || '') !== String(orig[i]?.peso || '') || (p.num_ficha || '') !== (orig[i]?.num_ficha || '')))
+      && camionEdit.placa === (fichaEditar.placa || '') && camionEdit.nombre_chofer === (fichaEditar.nombre_chofer || '') && camionEdit.propietario === (fichaEditar.propietario || '')
+    if (soloGuia) {
+      if (guias.some(p => !String(p.num_guia || '').replace(/\D/g, ''))) return Swal.fire('Falta el número', 'Ingrese el N° de la ficha física', 'warning')
+      try {
+        for (const p of guias) {
+          const res = await fetch(`${API_URL}/api/cosecha-productos/item/${p.id}/guia`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ num_guia: p.num_guia })
+          })
+          if (!res.ok) {
+            const e = await res.json().catch(() => ({}))
+            return Swal.fire('Error', typeof e.detail === 'string' ? e.detail : 'No se pudo corregir el número', 'error')
+          }
+        }
+        Swal.fire('Guardado', 'N° de ficha física corregido', 'success')
+        cerrarDrawer()
+        fetchData()
+      } catch {
+        Swal.fire('Error', 'Error de conexión', 'error')
+      }
+      return
+    }
     const conf = await Swal.fire({
       title: 'Guardar corrección',
       text: 'La ficha actual se marcará como "Falla" y se creará una nueva con los datos corregidos. ¿Continuar?',
@@ -1049,6 +1082,11 @@ function ReportesCosecha() {
                         </button>
                       </div>
                       <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', fontSize: '0.8rem'}}>
+                        <div style={{gridColumn: '1 / -1'}}>
+                          <label style={{fontSize: '0.7rem', color: '#dc3545', fontWeight: 600, marginBottom: '2px', display: 'block'}}>N° Ficha física</label>
+                          <input type="text" inputMode="numeric" value={p.num_guia || ''} onChange={e => handleProductoChange(i, 'num_guia', e.target.value.replace(/\D/g, ''))}
+                            style={{width: '100%', border: '1px solid var(--color-border)', borderRadius: '4px', padding: '4px 8px', fontSize: '0.9rem', fontWeight: 700, color: '#dc3545', background: 'var(--color-bg-white)'}} />
+                        </div>
                         {/* Producto con sugerencias */}
                         <div style={{position: 'relative', gridColumn: '1 / -1'}}>
                           <label style={{fontSize: '0.7rem', color: 'var(--color-text-secondary)', marginBottom: '2px', display: 'block'}}>Orden de Cultivo / Producto</label>

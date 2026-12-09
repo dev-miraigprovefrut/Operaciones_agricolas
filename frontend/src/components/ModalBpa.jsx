@@ -176,7 +176,6 @@ function ModalBpa({ open, onClose, onGuardado }) {
               ))}
             </div>
           </div>
-          <p style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', margin: 0 }}>La fecha y quién reporta se guardan automáticamente.</p>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', padding: '0.85rem 1rem', borderTop: borde }}>
