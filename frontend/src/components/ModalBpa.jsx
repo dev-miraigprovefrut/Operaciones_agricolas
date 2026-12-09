@@ -15,6 +15,7 @@ export const FALTAS_BPA = [
   ['falta_guantes_herramientas', 'Estado de guantes y herramientas'],
   ['falta_higiene', 'Higiene personal'],
 ]
+const MAX_FOTOS = 10
 const VACIO = { persona: null, faltas: {}, observaciones: '', fotos: [] }
 const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
 
@@ -44,7 +45,7 @@ function ModalBpa({ open, onClose, onGuardado }) {
   const agregarFotos = async (files) => {
     try {
       const nuevas = await Promise.all(Array.from(files || []).map(f => comprimirFoto(f)))
-      setForm(f => ({ ...f, fotos: [...f.fotos, ...nuevas].slice(0, 6) }))
+      setForm(f => ({ ...f, fotos: [...f.fotos, ...nuevas].slice(0, MAX_FOTOS) }))
     } catch {
       Swal.fire({ icon: 'error', title: 'No se pudo leer la foto' })
     }
@@ -146,14 +147,15 @@ function ModalBpa({ open, onClose, onGuardado }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Fotografía</label>
+            <label className="form-label">Fotografías <small style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>
+              ({form.fotos.length}/{MAX_FOTOS}) — puede tomar o subir varias</small></label>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
-                <i className='bx bx-camera'></i> Tomar foto
+              <label className="btn btn-primary" style={{ cursor: 'pointer', ...(form.fotos.length >= MAX_FOTOS ? { opacity: 0.5, pointerEvents: 'none' } : {}) }}>
+                <i className='bx bx-camera'></i> {form.fotos.length ? 'Otra foto' : 'Tomar foto'}
                 <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { agregarFotos(e.target.files); e.target.value = '' }} />
               </label>
-              <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
-                <i className='bx bx-upload'></i> Subir foto
+              <label className="btn btn-secondary" style={{ cursor: 'pointer', ...(form.fotos.length >= MAX_FOTOS ? { opacity: 0.5, pointerEvents: 'none' } : {}) }}>
+                <i className='bx bx-upload'></i> Subir fotos
                 <input type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { agregarFotos(e.target.files); e.target.value = '' }} />
               </label>
             </div>

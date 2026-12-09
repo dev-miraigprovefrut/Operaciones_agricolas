@@ -72,7 +72,7 @@ class BpaIn(BaseModel):
     falta_guantes_herramientas: bool = False
     falta_higiene: bool = False
     observaciones: Optional[str] = Field(None, max_length=2000)
-    imagenes: List[str] = Field(default_factory=list, max_length=6)   # data URLs (jpeg comprimido en el celular)
+    imagenes: List[str] = Field(default_factory=list, max_length=10)   # data URLs (jpeg comprimido en el celular)
     cliente_id: Optional[str] = Field(None, max_length=40)            # reintentos de la cola offline
     fecha: Optional[datetime] = None                                  # hora real si se hizo sin internet
 
