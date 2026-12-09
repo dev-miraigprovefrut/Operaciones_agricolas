@@ -31,6 +31,8 @@ function Bpas() {
   const [hasta, setHasta] = useState(hoy())
   const [cargando, setCargando] = useState(false)
   const [fotoGrande, setFotoGrande] = useState(null)
+  const [abierto, setAbierto] = useState(false)
+  const cerrar = () => { setAbierto(false); setForm(VACIO); setBusqueda('') }
 
   useEffect(() => {
     fetchWithOffline(`${API_URL}/api/bpas/personal`, 'bpa_personal')
@@ -88,8 +90,7 @@ function Bpas() {
         await addToQueue(`${API_URL}/api/bpas`, 'POST', body, 'bpa', `BPA ${form.persona.nombre}`)
         await exito('Guardado en el celular — se enviará cuando haya señal')
       }
-      setForm(VACIO)
-      setBusqueda('')
+      cerrar()
     } finally {
       setGuardando(false)
     }
@@ -106,12 +107,26 @@ function Bpas() {
 
   return (
     <>
-      <div className="page-header">
-        <h1><i className='bx bx-clipboard'></i> BPAs</h1>
-        <p className="page-subtitle">Buenas Prácticas Agrícolas — reporte de irregularidades del personal</p>
+      <div className="page-header" style={{ display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center' }}>
+        <div>
+          <h1><i className='bx bx-clipboard'></i> BPAs</h1>
+          <p className="page-subtitle">Buenas Prácticas Agrícolas — irregularidades del personal</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setAbierto(true)}>
+          <i className='bx bx-plus'></i> Nuevo reporte
+        </button>
       </div>
 
-      <div className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <div className={`drawer-overlay ${abierto ? 'active' : ''}`} onClick={cerrar}></div>
+      <div className={`drawer ${abierto ? 'open' : ''}`}>
+        <div className="drawer-header">
+          <div className="drawer-header-top">
+            <h2><i className='bx bx-clipboard'></i> Nuevo reporte BPA</h2>
+            <button className="drawer-close" onClick={cerrar}><i className='bx bx-x'></i></button>
+          </div>
+        </div>
+        <div className="drawer-content">
+        <div className="drawer-section">
         <div className="form-group" style={{ position: 'relative' }}>
           <label className="form-label">Persona (Nintanga)</label>
           {form.persona ? (
@@ -125,11 +140,14 @@ function Bpas() {
                 placeholder={personal.length ? 'Buscar por nombre o cédula…' : 'Cargando personal…'} />
               {coincidencias.length > 0 && (
                 <ul style={{ listStyle: 'none', margin: 0, padding: 0, position: 'absolute', zIndex: 20, left: 0, right: 0,
-                  background: 'var(--color-bg, #fff)', border: '1px solid var(--color-border, #ddd)', borderRadius: 6, maxHeight: 260, overflowY: 'auto' }}>
+                  background: 'var(--color-bg-white)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)',
+                  borderRadius: 6, maxHeight: 260, overflowY: 'auto', boxShadow: 'var(--shadow-md)' }}>
                   {coincidencias.map(p => (
                     <li key={p.cedula} onClick={() => { setForm(f => ({ ...f, persona: p })); setBusqueda('') }}
-                      style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', borderBottom: '1px solid var(--color-border, #eee)' }}>
-                      <strong>{p.nombre}</strong> <small style={{ opacity: 0.7 }}>{p.cedula}{p.cargo ? ` · ${p.cargo}` : ''}</small>
+                      onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-light)' }}
+                      onMouseLeave={e => { e.currentTarget.style.background = '' }}
+                      style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', borderBottom: '1px solid var(--color-border)' }}>
+                      <strong>{p.nombre}</strong> <small style={{ color: 'var(--color-text-secondary)' }}>{p.cedula}{p.cargo ? ` · ${p.cargo}` : ''}</small>
                     </li>
                   ))}
                 </ul>
@@ -140,10 +158,10 @@ function Bpas() {
 
         <div className="form-group">
           <label className="form-label">Falta(s) encontrada(s)</label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '0.4rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.4rem' }}>
             {FALTAS.map(([k, t]) => (
               <label key={k} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', padding: '0.45rem 0.6rem',
-                borderRadius: 6, border: '1px solid var(--color-border, #ddd)', background: form.faltas[k] ? 'rgba(220,53,69,0.12)' : undefined }}>
+                borderRadius: 6, border: '1px solid var(--color-border)', background: form.faltas[k] ? 'rgba(220,53,69,0.12)' : undefined }}>
                 <input type="checkbox" checked={!!form.faltas[k]} onChange={e => setForm(f => ({ ...f, faltas: { ...f.faltas, [k]: e.target.checked } }))} />
                 {t}
               </label>
@@ -181,10 +199,15 @@ function Bpas() {
           </div>
         </div>
 
-        <p style={{ fontSize: '0.8rem', opacity: 0.7, margin: '0 0 0.5rem' }}>La fecha y quién reporta se guardan automáticamente.</p>
-        <button className="btn btn-primary" onClick={guardar} disabled={guardando} style={{ width: '100%' }}>
-          <i className={`bx ${guardando ? 'bx-loader-alt bx-spin' : 'bx-save'}`}></i> Guardar reporte
-        </button>
+        <p style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', margin: 0 }}>La fecha y quién reporta se guardan automáticamente.</p>
+        </div>
+        </div>
+        <div className="drawer-footer">
+          <button className="btn btn-secondary" onClick={cerrar}>Cancelar</button>
+          <button className="btn btn-primary" onClick={guardar} disabled={guardando}>
+            <i className={`bx ${guardando ? 'bx-loader-alt bx-spin' : 'bx-save'}`}></i> Guardar reporte
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
