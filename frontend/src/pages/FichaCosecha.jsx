@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import DrawerCosecha from '../components/DrawerCosecha'
+import ModalBpa from '../components/ModalBpa'
 import { fetchWithOffline, fetchConTimeout, cacheData } from '../services/syncQueue'
 import { mezclarFichas, claveFicha } from '../services/cosechaLocal'
 
@@ -12,6 +13,7 @@ function FichaCosecha() {
   const [grupoHover, setGrupoHover] = useState(null)
   const [filaHoverId, setFilaHoverId] = useState(null)
   const [actualizando, setActualizando] = useState(false)
+  const [bpaAbierto, setBpaAbierto] = useState(false)
 
   // Fichas del servidor (con copia para SIN INTERNET) + las que estan solo en el celular
   const fetchFichas = async () => {
@@ -72,10 +74,16 @@ function FichaCosecha() {
           <h1><i className='bx bx-leaf'></i> Fichas de Cosecha</h1>
           <p className="page-subtitle">Notas de entrega de producto</p>
         </div>
-        <button className="btn btn-primary" onClick={abrirNueva}>
-          <i className='bx bx-plus'></i> Nueva Ficha
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button className="btn btn-secondary" onClick={() => setBpaAbierto(true)} title="Reportar una falta de Buenas Prácticas Agrícolas">
+            <i className='bx bx-plus'></i> BPA
+          </button>
+          <button className="btn btn-primary" onClick={abrirNueva}>
+            <i className='bx bx-plus'></i> Nueva Ficha
+          </button>
+        </div>
       </div>
+      <ModalBpa open={bpaAbierto} onClose={() => setBpaAbierto(false)} />
 
       <div style={{display: 'flex', justifyContent: 'flex-end', margin: '0.75rem 0'}}>
         <button className="btn btn-secondary" onClick={fetchFichas} disabled={actualizando}>

@@ -346,7 +346,7 @@ function App() {
                   <Route path="/registrar/actividades" element={<RegistrarActTractores key="tractores" equipo="Tractores" />} />
                   <Route path="/registrar/dron" element={<RegistrarActTractores key="drones" equipo="Drones" />} />
                   <Route path="/registrar/cosecha" element={<FichaCosecha />} />
-                  <Route path="/registrar/bpas" element={<Bpas />} />
+                  <Route path="/registrar/bpas" element={<Navigate to="/reportes/bpas" replace />} />
                   {/* Ingreso */}
                   <Route path="/ingreso/actividades" element={<div>Ingreso Actividades - En construcción</div>} />
                   {/* Reportes */}
@@ -355,6 +355,7 @@ function App() {
                   <Route path="/reportes/fichas-aplicacion" element={<FichasAplicacion />} />
                   <Route path="/reportes/cosecha" element={<ReportesCosecha />} />
                   <Route path="/reportes/seguridad" element={<ReporteSeguridad />} />
+                  <Route path="/reportes/bpas" element={<Bpas />} />
                   {/* Configuraciones */}
                   <Route path="/configuraciones/administracion" element={<Administracion />} />
                   <Route path="/configuraciones/entrenamiento" element={<EntrenamientoPage />} />
