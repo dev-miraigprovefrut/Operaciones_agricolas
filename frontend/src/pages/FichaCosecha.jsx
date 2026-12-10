@@ -83,7 +83,7 @@ function FichaCosecha() {
           </button>
           */}
           <button className="btn btn-primary" onClick={abrirNueva}>
-            <i className='bx bx-plus'></i> Nueva Ficha
+            <i className='bx bx-plus'></i> Ficha
           </button>
         </div>
       </div>
