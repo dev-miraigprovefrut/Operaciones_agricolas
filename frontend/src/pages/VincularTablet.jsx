@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { tractoresCatalogo, vincularTablet } from '../services/tablet'
+import { recuperarVinculacion, tractoresCatalogo, vincularTablet } from '../services/tablet'
 import { useOscuro, paletaCampo } from '../services/useOscuro'
 import { TecladoFormulario } from './KioskoTablet'
 import './KioskoTablet.css'
@@ -29,7 +29,13 @@ function VincularTablet() {
       setError(navigator.onLine === false ? 'Sin conexión: la primera vez necesita internet para leer el catálogo.' : e.message)
     } finally { setCargando(false) }
   }
-  useEffect(() => { cargar() }, [])
+  useEffect(() => {
+    // Si el servidor ya tiene esta tablet atada a un equipo, no se vuelve a elegir
+    recuperarVinculacion().then(t => {
+      if (t) { setListo(t); setTimeout(() => { window.location.href = '/kiosko' }, 1500) }
+      else cargar()
+    })
+  }, [])
 
   const confirmar = async () => {
     if (!elegido) return setError('Elija el equipo')

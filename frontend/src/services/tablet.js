@@ -56,6 +56,24 @@ export async function tractoresCatalogo() {
   return (await res.json()).map(t => t.nombre || `${t.marca} ${t.modelo} - ${t.numeracion}`).filter(Boolean).sort()
 }
 
+/**
+ * Si la tablet perdio su vinculacion guardada pero conserva su llave y en el servidor sigue
+ * atada a un tractor, la recupera sola (10-dic-2026: volvia a pedir el equipo ya elegido).
+ * Devuelve el tractor o null.
+ */
+export async function recuperarVinculacion() {
+  const llave = localStorage.getItem('oa_dispositivo')   // no crear una llave nueva aqui
+  if (!esApp() || !llave || navigator.onLine === false) return null
+  try {
+    const r = await fetch(`${API_URL}/api/tablets/yo`, { headers: { 'X-Equipo': llave } })
+    if (!r.ok) return null
+    const d = await r.json()
+    if (!d.tractor) return null
+    localStorage.setItem(CLAVE_TABLET, JSON.stringify({ tractor: d.tractor, id: d.id }))
+    return d.tractor
+  } catch { return null }
+}
+
 export async function vincularTablet(tractor, horometro) {
   const res = await fetch(`${API_URL}/api/tablets/registrar`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
