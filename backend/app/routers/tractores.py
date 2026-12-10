@@ -17,7 +17,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from ..auth import Usuario, nombre_desde_usuario, requiere, requiere_admin, sesion_o_kiosko
+from ..auth import KIOSKO, Usuario, nombre_desde_usuario, requiere, requiere_admin, sesion_o_kiosko
 from ..clients import equipos, notificaciones, servicio
 from ..comun import TZ_ECUADOR, ahora_ecuador
 from ..config import settings
@@ -40,11 +40,23 @@ def _kiosko_o_tablet(request: Request, db: Session = Depends(get_db)) -> Usuario
     return _kiosko(request, db)
 
 
+def _catalogo(request: Request, db: Session = Depends(get_db)) -> Usuario:
+    """Catalogos de SOLO LECTURA: como _kiosko_o_tablet, pero una sesion VENCIDA (la cookie del
+    ultimo tractorista que sigue en la tablet) cuenta como kiosko sin sesion. 10-dic-2026: al
+    volver a vincular la tablet salia "No se pudo leer el catalogo de tractores" por ese 401."""
+    try:
+        return _kiosko_o_tablet(request, db)
+    except HTTPException as e:
+        if e.status_code == 401 and settings.KIOSKO_SIN_SESION:
+            return KIOSKO
+        raise
+
+
 # ------------------------------------------------------------------ equipos
 # Catalogos de solo lectura: tambien los pide la tablet vinculada (X-Equipo) aunque la sesion del ultimo
 # tractorista guardada en ella haya vencido (si no, 401 y el engranaje no puede cambiar de equipo).
 @router.get("/tractores")
-def listar_tractores(_: Usuario = Depends(_kiosko_o_tablet)):
+def listar_tractores(_: Usuario = Depends(_catalogo)):
     try:
         return equipos.tractores()
     except Exception as e:  # noqa: BLE001
@@ -53,7 +65,7 @@ def listar_tractores(_: Usuario = Depends(_kiosko_o_tablet)):
 
 
 @router.get("/aperos")
-def listar_aperos(_: Usuario = Depends(_kiosko_o_tablet)):
+def listar_aperos(_: Usuario = Depends(_catalogo)):
     try:
         return equipos.aperos()
     except Exception as e:  # noqa: BLE001
@@ -62,7 +74,7 @@ def listar_aperos(_: Usuario = Depends(_kiosko_o_tablet)):
 
 
 @router.get("/drones")
-def listar_drones(_: Usuario = Depends(_kiosko_o_tablet)):
+def listar_drones(_: Usuario = Depends(_catalogo)):
     """Drones del maestro de Activos (vacio si Activos no responde)."""
     return equipos.drones()
 
@@ -78,7 +90,7 @@ def _horas(tractor_id: str) -> Optional[dict]:
 
 
 @router.get("/equipo-horas/{tractor_id}")
-def equipo_horas(tractor_id: str, _: Usuario = Depends(_kiosko_o_tablet)):
+def equipo_horas(tractor_id: str, _: Usuario = Depends(_catalogo)):
     e = _horas(tractor_id)
     if not e:
         raise HTTPException(404, f"No se encontraron horas para tractor: {tractor_id}")
