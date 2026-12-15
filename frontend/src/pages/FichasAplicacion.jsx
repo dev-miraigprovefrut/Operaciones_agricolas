@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Swal from 'sweetalert2'
-import { EstadoErpBadge, estadoAplicacionTexto } from '../components/FichaAplicacion'
+import { EstadoErpBadge, estadoAplicacionTexto, hora12 } from '../components/FichaAplicacion'
 import DrawerFichaAplicacion, { estadoEnvio } from '../components/DrawerFichaAplicacion'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8007'
@@ -19,7 +19,7 @@ function htmlFicha(f) {
   return `<div class="ficha">
     <div class="fila"><b>Nro. Orden: ${f.ocult}</b><span>Lote: <b>${f.lote || ''}</b></span><span>Has.: <b>${num(f.hectareas)}</b></span><span>Producto: <b>${f.cultivo || ''}</b></span></div>
     <div class="fila"><span>Edad: <b>SEMANA ${f.edad_sem ?? ''}</b></span><h3>${f.actividad || ''}</h3><span>Sem. Aplicación: <b>${f.semana} - ${f.anio}</b></span></div>
-    <div class="fila"><span>Temperatura: <b>${num(f.temperatura)}</b></span><span>Vel. viento: <b>${num(f.velocidad_viento)}</b></span><span># Bombas: <b>${num(f.num_bombas)}</b></span><span>Fecha Aplic.: <b>${fecha}</b></span><span>Hora Ini.: <b>${f.hora_inicio || ''}</b></span><span>Hora Fin.: <b>${f.hora_fin || ''}</b></span></div>
+    <div class="fila"><span>Temperatura: <b>${num(f.temperatura)}</b></span><span>Vel. viento: <b>${num(f.velocidad_viento)}</b></span><span># Bombas: <b>${num(f.num_bombas)}</b></span><span>Fecha Aplic.: <b>${fecha}</b></span><span>Hora Ini.: <b>${hora12(f.hora_inicio)}</b></span><span>Hora Fin.: <b>${hora12(f.hora_fin)}</b></span></div>
     <div class="fila"><span>Método Aplic.: <b>${f.metodo || ''}</b></span><span>Aplicador Responsable: <b>${f.aplicador || ''}</b></span><span>Equipo: <b>${f.tractor || ''}${f.bomba ? ' · ' + f.bomba : ''}</b></span><span>Estado ERP: <b>${f.estado_erp_nombre || ''}</b></span></div>
     <table><thead><tr><th>Producto</th><th>Descripción</th><th class="n">Dosis/Ha</th><th>Uni</th><th class="n">Cantidad</th><th>Es</th><th>Clasificación</th><th>Período de Carencia</th><th class="n">Cantidad Aplicada</th></tr></thead>
     <tbody>${f.productos.map(p => `<tr><td>${p.cod_prod || ''}</td><td>${p.descripcion || ''}</td><td class="n">${num(p.dosis_ha)}</td><td>${p.unidad || ''}</td><td class="n">${num(p.cantidad)}</td><td>${p.estado_erp || ''}</td><td>${p.clasificacion || ''}</td><td>${p.carencia || ''}</td><td class="n">${num(p.cantidad_aplicada)}</td></tr>`).join('')}</tbody></table>

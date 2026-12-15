@@ -23,8 +23,16 @@ export function EstadoErpBadge({ estado }) {
   )
 }
 
+/** 'HH:MM' (24 h, como viene del backend) -> '1:12 p. m.' (12 h con a. m./p. m.). */
+export function hora12(hhmm) {
+  if (!hhmm) return ''
+  const [h, m] = String(hhmm).split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`
+}
+
 export function estadoAplicacionTexto(f) {
-  if (f.estado_aplicacion === 'APLICADA') return `Aplicada ${f.fecha_aplicacion || ''} ${f.hora_inicio || ''}–${f.hora_fin || ''} · ${f.tractor || ''}`
+  if (f.estado_aplicacion === 'APLICADA') return `Aplicada ${f.fecha_aplicacion || ''} ${hora12(f.hora_inicio)}–${hora12(f.hora_fin)} · ${f.tractor || ''}`
   if (f.estado_aplicacion === 'EN_CURSO') return `En aplicación · ${f.tractor || ''} (${f.aplicador || ''})`
   return f.aplicada_en_erp ? 'Ya tiene datos de aplicación en el ERP' : 'Por aplicar'
 }
