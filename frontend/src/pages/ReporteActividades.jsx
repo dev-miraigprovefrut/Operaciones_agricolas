@@ -50,10 +50,18 @@ function ReporteActividades() {
   // Jornadas marcadas "sin almuerzo" ("operador|AAAA-MM-DD"): no se descuenta el almuerzo fijo
   const [sinAlmuerzo, setSinAlmuerzo] = useState(new Set())
   const pedidoAlmuerzo = useRef(0)
+  // Jornadas cuya marca se esta guardando. Con actividades seleccionadas la pantalla tarda en
+  // redibujarse: el check no cambiaba enseguida, se volvia a hacer clic y cada clic lo invertia
+  // (15-dic: rafagas de 4-10 PUT por segundo). Mientras se guarda, los clics de esa jornada se ignoran.
+  const almuerzoEnCurso = useRef(new Set())
+  const [guardandoAlmuerzo, setGuardandoAlmuerzo] = useState(new Set())
   const marcarSinAlmuerzo = async (op, dia, valor) => {
     // el servidor guarda el nombre sin espacios sobrantes: la clave debe ser igual o el check se desmarca solo
     const operador = (op || '').trim()
     const clave = `${operador}|${dia}`
+    if (almuerzoEnCurso.current.has(clave)) return
+    almuerzoEnCurso.current.add(clave)
+    setGuardandoAlmuerzo(new Set(almuerzoEnCurso.current))
     const n = ++pedidoAlmuerzo.current
     setSinAlmuerzo(prev => { const n = new Set(prev); valor ? n.add(clave) : n.delete(clave); return n })
     try {
@@ -67,6 +75,9 @@ function ReporteActividades() {
     } catch (e) {
       setSinAlmuerzo(prev => { const n = new Set(prev); valor ? n.delete(clave) : n.add(clave); return n })
       Swal.fire({ icon: 'error', title: 'Sin almuerzo', text: e.message })
+    } finally {
+      almuerzoEnCurso.current.delete(clave)
+      setGuardandoAlmuerzo(new Set(almuerzoEnCurso.current))
     }
   }
   const [showFeriados, setShowFeriados] = useState(false)
@@ -1131,8 +1142,10 @@ function ReporteActividades() {
                                 style={{display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', cursor: 'pointer',
                                   padding: '0 6px', borderRadius: '4px', border: '1px solid var(--color-border)', background: j.sinAlmuerzoMarcado ? '#e8f5e9' : 'transparent',
                                   color: j.sinAlmuerzoMarcado ? '#1b5e20' : 'var(--color-text-secondary)'}}>
-                                <input type="checkbox" checked={!!j.sinAlmuerzoMarcado} onChange={e => marcarSinAlmuerzo(operador, j.dia, e.target.checked)} />
-                                Sin almuerzo
+                                <input type="checkbox" checked={!!j.sinAlmuerzoMarcado}
+                                  disabled={guardandoAlmuerzo.has(`${operador.trim()}|${j.dia}`)}
+                                  onChange={e => marcarSinAlmuerzo(operador, j.dia, e.target.checked)} />
+                                {guardandoAlmuerzo.has(`${operador.trim()}|${j.dia}`) ? 'Guardando…' : 'Sin almuerzo'}
                               </label>
                             )}
                           </div>
