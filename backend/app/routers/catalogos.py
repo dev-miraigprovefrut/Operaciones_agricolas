@@ -242,6 +242,20 @@ def listar_supervisores(db: Session = Depends(get_db),
     return [_supervisor(s) for s in db.scalars(select(Supervisor).order_by(Supervisor.nombre))]
 
 
+@router.get("/supervisores/personal")
+def personal_supervisor(db: Session = Depends(get_db), user: Usuario = Depends(requiere("catalogos_supervisores"))):
+    """Personal ACTIVO de la empresa en el maestro de Personas que aun no esta
+    en el catalogo de Supervisores (para elegirlo al crear uno)."""
+    ya = set(db.scalars(select(Supervisor.cedula)))
+    try:
+        gente = personas.catalogo_empresa(user.token)
+    except personas.PersonasError as e:
+        raise HTTPException(502, e.detalle)
+    out = [{"cedula": e["cedula"], "nombre": e["nombre_completo"], "cargo": e.get("cargo_nombre")}
+           for e in gente if e.get("activo") and e.get("cedula") and e["cedula"] not in ya]
+    return sorted(out, key=lambda e: e["nombre"] or "")
+
+
 @router.post("/supervisores")
 def crear_supervisor(data: SupervisorIn, db: Session = Depends(get_db),
                      user: Usuario = Depends(requiere("catalogos_supervisores"))):

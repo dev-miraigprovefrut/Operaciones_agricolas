@@ -28,7 +28,28 @@ function CatalogoSupervisores() {
     finally { setLoading(false) }
   }
 
+  // Nuevo: se elige la persona del maestro de Personas (cedula y nombre vienen de ahi)
+  const [personal, setPersonal] = useState(null)
+  const [buscaPersona, setBuscaPersona] = useState('')
+  const [personaSel, setPersonaSel] = useState(null)
+  const cargarPersonal = async () => {
+    setPersonal(null)
+    try {
+      const res = await fetch(`${API_URL}/api/supervisores/personal`)
+      setPersonal(res.ok ? await res.json() : [])
+    } catch { setPersonal([]) }
+  }
+  const elegirPersona = (p) => {
+    setPersonaSel(p)
+    setFormData(f => ({ ...f, cedula: p.cedula, nombre: (p.nombre || '').toUpperCase() }))
+  }
+  const quitarPersona = () => {
+    setPersonaSel(null)
+    setFormData(f => ({ ...f, cedula: '', nombre: '' }))
+  }
+
   const abrirNuevo = () => {
+    setPersonaSel(null); setBuscaPersona(''); cargarPersonal()
     setEditando(null)
     setFormData({ cedula: '', nombre: '', id_proyecto: '', estado: 'Activo' })
     setDrawerOpen(true)
@@ -166,6 +187,42 @@ function CatalogoSupervisores() {
         </div>
         <div className="drawer-content">
           <div className="drawer-section">
+            {!editando && (
+              <div className="form-group">
+                <label className="form-label">Persona (maestro de Personas) <span className="required">*</span></label>
+                {personaSel ? (
+                  <div style={{display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', border: '1px solid var(--color-border, #555)', borderRadius: '6px'}}>
+                    <div style={{flex: 1}}>
+                      <strong>{personaSel.nombre}</strong>
+                      <div style={{fontSize: '0.75rem', color: 'var(--color-text-secondary)'}}>{personaSel.cedula} · {personaSel.cargo || 'Sin cargo'}</div>
+                    </div>
+                    <button className="btn btn-sm" onClick={quitarPersona}>Cambiar</button>
+                  </div>
+                ) : (
+                  <>
+                    <input type="text" className="form-control" value={buscaPersona} onChange={e => setBuscaPersona(e.target.value)}
+                      placeholder="Buscar por nombre o cédula..." autoComplete="off" />
+                    <div style={{maxHeight: '260px', overflowY: 'auto', marginTop: '0.4rem', display: 'grid', gap: '2px'}}>
+                      {personal === null && <small style={{color: 'var(--color-text-secondary)'}}>Cargando personal...</small>}
+                      {personal && (() => {
+                        const q = buscaPersona.trim().toLowerCase()
+                        const lista = personal.filter(p => !q || (p.nombre || '').toLowerCase().includes(q) || (p.cedula || '').includes(q)).slice(0, 50)
+                        if (!lista.length) return <small style={{color: 'var(--color-text-secondary)'}}>No hay personas que coincidan (o ya están en el catálogo).</small>
+                        return lista.map(p => (
+                          <button key={p.cedula} type="button" onClick={() => elegirPersona(p)}
+                            style={{textAlign: 'left', padding: '0.45rem 0.6rem', border: 'none', borderRadius: '4px', cursor: 'pointer',
+                              background: 'var(--color-bg-light)', color: 'var(--color-text)'}}>
+                            <strong style={{fontSize: '0.85rem'}}>{p.nombre}</strong>
+                            <div style={{fontSize: '0.72rem', color: 'var(--color-text-secondary)'}}>{p.cedula} · {p.cargo || 'Sin cargo'}</div>
+                          </button>
+                        ))
+                      })()}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            {editando && <>
             <div className="form-group">
               <label className="form-label">C.I. <span className="required">*</span></label>
               <input type="text" className="form-control" value={formData.cedula}
@@ -178,6 +235,7 @@ function CatalogoSupervisores() {
                 onChange={e => setFormData({...formData, nombre: e.target.value.toUpperCase()})}
                 placeholder="Nombres y apellidos" />
             </div>
+            </>}
             <div className="form-group">
               <label className="form-label">Proyecto</label>
               <select className="form-control" value={formData.id_proyecto} onChange={e => setFormData({...formData, id_proyecto: e.target.value ? parseInt(e.target.value) : ''})}>
