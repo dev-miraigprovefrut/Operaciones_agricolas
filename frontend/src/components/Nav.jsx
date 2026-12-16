@@ -98,6 +98,7 @@ function Nav({ isOpen, onClose }) {
                     {tienePermiso('registrar_actividades') && <li><Link to="/registrar/actividades" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-task'></i> Bitácora Tractor</Link></li>}
                     {tienePermiso('bitacora_dron') && <li><Link to="/registrar/dron" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-paper-plane'></i> Bitácora Dron</Link></li>}
                     {tienePermiso('registrar_cosecha') && <li><Link to="/registrar/cosecha" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-leaf'></i> Cosecha</Link></li>}
+                    {tienePermiso('registrar_cosecha') && <li><Link to="/registrar/bpas" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-clipboard'></i> BPAs</Link></li>}
                   </ul>
                 </div>
               )}

@@ -14,6 +14,9 @@ export const FALTAS_BPA = [
   ['falta_accesorios', 'Uso de accesorios personales'],
   ['falta_guantes_herramientas', 'Estado de guantes y herramientas'],
   ['falta_higiene', 'Higiene personal'],
+  ['falta_gavetas', 'Limpieza y desinfección de gavetas'],
+  ['falta_herramientas_limpieza', 'Limpieza y desinfección de herramientas'],
+  ['falta_chimbuzos', 'Limpieza y desinfección de chimbuzos'],
 ]
 const MAX_FOTOS = 10
 const VACIO = { persona: null, faltas: {}, observaciones: '', fotos: [] }
