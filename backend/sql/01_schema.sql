@@ -556,6 +556,8 @@ CREATE TABLE IF NOT EXISTS bpa_inspeccion (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_bpa_inspeccion_cliente ON bpa_inspeccion (cliente_id) WHERE cliente_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_bpa_inspeccion_fecha ON bpa_inspeccion (fecha);
+ALTER TABLE bpa_inspeccion ADD COLUMN IF NOT EXISTS id_proyecto BIGINT REFERENCES proyecto (id_proyecto);
+CREATE INDEX IF NOT EXISTS ix_bpa_inspeccion_proyecto ON bpa_inspeccion (id_proyecto);
 
 ALTER TABLE bpa_reporte ADD COLUMN IF NOT EXISTS id_bpa_inspeccion BIGINT REFERENCES bpa_inspeccion (id_bpa_inspeccion);  -- NULL = reporte suelto (anterior al checklist)
 ALTER TABLE bpa_reporte ADD COLUMN IF NOT EXISTS falta_gavetas BOOLEAN NOT NULL DEFAULT false;

@@ -40,3 +40,7 @@ ALTER TABLE bpa_reporte ADD COLUMN IF NOT EXISTS falta_chimbuzos BOOLEAN NOT NUL
 CREATE INDEX IF NOT EXISTS ix_bpa_reporte_inspeccion ON bpa_reporte (id_bpa_inspeccion);
 
 COMMIT;
+
+-- 16-dic-2026 (tarde): el checklist se hace por proyecto (Catalogos > Proyectos)
+ALTER TABLE bpa_inspeccion ADD COLUMN IF NOT EXISTS id_proyecto BIGINT REFERENCES proyecto (id_proyecto);
+CREATE INDEX IF NOT EXISTS ix_bpa_inspeccion_proyecto ON bpa_inspeccion (id_proyecto);

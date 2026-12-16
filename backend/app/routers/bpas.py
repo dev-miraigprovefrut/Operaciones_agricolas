@@ -159,6 +159,7 @@ class IncumplimientoIn(BaseModel):
 
 
 class InspeccionIn(BaseModel):
+    id_proyecto: int                               # proyecto del catalogo (Catalogos > Proyectos)
     cumple: dict[str, bool]                        # clave de PUNTOS -> True si cumple (los 8)
     observaciones: Optional[str] = Field(None, max_length=2000)
     incumplimientos: List[IncumplimientoIn] = Field(default_factory=list, max_length=60)
@@ -190,9 +191,7 @@ def _validar_inspeccion(data: InspeccionIn) -> list[str]:
             if data.cumple[k]:
                 raise HTTPException(400, f"«{PUNTOS[k]}» está marcado como cumple; no puede tener personas")
         cubiertos.update(inc.faltas)
-    for k in no_cumple:
-        if k not in cubiertos:
-            raise HTTPException(400, f"«{PUNTOS[k]}» no se cumple: agregue al menos una persona que lo incumplió")
+    # 16-dic-2026: un punto que no se cumple NO exige persona (puede ser algo general del lote)
     return no_cumple
 
 
@@ -204,6 +203,8 @@ def crear_inspeccion(data: InspeccionIn, db: Session = Depends(get_db), user: Us
     if ya:
         return {"id": ya, "message": "Checklist BPA registrado"}
     _validar_inspeccion(data)
+    if not db.execute(text("SELECT 1 FROM proyecto WHERE id_proyecto = :p AND estado = 'ACTIVO'"), {"p": data.id_proyecto}).first():
+        raise HTTPException(400, "Seleccione un proyecto activo")
     personal = {e["cedula"]: e for e in _personal()} if data.incumplimientos else {}
     resueltas = []
     for inc in data.incumplimientos:
@@ -220,10 +221,10 @@ def crear_inspeccion(data: InspeccionIn, db: Session = Depends(get_db), user: Us
     fecha = _fecha_evento(data.fecha)
     try:
         id_insp = db.execute(text(f"""
-            INSERT INTO bpa_inspeccion (fecha, {', '.join('cumple_' + k for k in PUNTOS)}, observaciones, cliente_id, creado_por)
-            VALUES (:fecha, {', '.join(':c_' + k for k in PUNTOS)}, :obs, :cliente_id, :creado_por)
+            INSERT INTO bpa_inspeccion (id_proyecto, fecha, {', '.join('cumple_' + k for k in PUNTOS)}, observaciones, cliente_id, creado_por)
+            VALUES (:proyecto, :fecha, {', '.join(':c_' + k for k in PUNTOS)}, :obs, :cliente_id, :creado_por)
             RETURNING id_bpa_inspeccion"""), {
-            "fecha": fecha, **{"c_" + k: bool(data.cumple[k]) for k in PUNTOS},
+            "proyecto": data.id_proyecto, "fecha": fecha, **{"c_" + k: bool(data.cumple[k]) for k in PUNTOS},
             "obs": (data.observaciones or "").strip() or None, "cliente_id": data.cliente_id,
             "creado_por": user.username}).scalar()
         for (inc, ced, id_persona), keys in zip(resueltas, fotos):
@@ -256,9 +257,11 @@ def listar_inspecciones(desde: Optional[date] = None, hasta: Optional[date] = No
     desde = desde or hasta - timedelta(days=30)
     params = {"desde": desde, "hasta": hasta + timedelta(days=1)}
     cab = db.execute(text(f"""
-        SELECT id_bpa_inspeccion, fecha, {', '.join('cumple_' + k for k in PUNTOS)}, observaciones, creado_por
-        FROM bpa_inspeccion WHERE estado = 'ACTIVO' AND fecha >= :desde AND fecha < :hasta
-        ORDER BY fecha DESC, id_bpa_inspeccion DESC LIMIT 1000"""), params).mappings().all()
+        SELECT i.id_bpa_inspeccion, i.fecha, {', '.join('i.cumple_' + k for k in PUNTOS)}, i.observaciones, i.creado_por,
+               i.id_proyecto, p.nombre AS proyecto
+        FROM bpa_inspeccion i LEFT JOIN proyecto p ON p.id_proyecto = i.id_proyecto
+        WHERE i.estado = 'ACTIVO' AND i.fecha >= :desde AND i.fecha < :hasta
+        ORDER BY i.fecha DESC, i.id_bpa_inspeccion DESC LIMIT 1000"""), params).mappings().all()
     ids = [c["id_bpa_inspeccion"] for c in cab]
     reps = db.execute(text(f"""
         SELECT b.id_bpa_reporte, b.id_bpa_inspeccion, b.cedula, {', '.join('b.' + k for k in FALTAS)}, b.observaciones,
@@ -281,6 +284,7 @@ def listar_inspecciones(desde: Optional[date] = None, hasta: Optional[date] = No
             "fotos": [f"/api/bpas/foto/{k}" for k in (r["fotos"] or [])]})
     return [{
         "id": c["id_bpa_inspeccion"], "fecha": c["fecha"], "creado_por": c["creado_por"],
+        "id_proyecto": c["id_proyecto"], "proyecto": c["proyecto"] or "",
         "observaciones": c["observaciones"] or "",
         "puntos": [{"clave": k, "texto": t, "cumple": bool(c["cumple_" + k])} for k, t in PUNTOS.items()],
         "incumplimientos": por_insp.get(c["id_bpa_inspeccion"], [])} for c in cab]

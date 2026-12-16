@@ -126,13 +126,13 @@ function Bpas() {
     // Hoja 1: un renglon por checklist
     const w1 = wb.addWorksheet('Checklists')
     w1.columns = [
-      { header: 'Fecha', key: 'fecha', width: 17 }, { header: 'Reportó', key: 'creado_por', width: 20 },
+      { header: 'Fecha', key: 'fecha', width: 17 }, { header: 'Proyecto', key: 'proyecto', width: 22 }, { header: 'Reportó', key: 'creado_por', width: 20 },
       ...PUNTOS.map(([k, t]) => ({ header: t, key: k, width: 18 })),
       { header: 'Observaciones generales', key: 'observaciones', width: 40 },
       { header: 'Personas con incumplimiento', key: 'personas', width: 40 }, { header: 'Fotos', key: 'nfotos', width: 8 },
     ]
     filtrados.filter(f => f.tipo === 'check').forEach(f => {
-      const row = w1.addRow({ fecha: fechaTxt(f.fecha), creado_por: f.creado_por, observaciones: f.observaciones,
+      const row = w1.addRow({ fecha: fechaTxt(f.fecha), proyecto: f.proyecto || '', creado_por: f.creado_por, observaciones: f.observaciones,
         personas: f.incumplimientos.map(i => i.nombre || i.cedula).join(', '), nfotos: f.fotos.length,
         ...Object.fromEntries(f.puntos.map(p => [p.clave, p.cumple ? '✔ Cumple' : '✘ No cumple'])) })
       f.puntos.forEach((p, i) => { row.getCell(3 + i).font = p.cumple ? verde : rojo })
@@ -247,17 +247,18 @@ function Bpas() {
       <div className="tabla-container">
         <table className="tabla">
           <thead>
-            <tr><th style={{ width: 36 }}></th><th>Fecha</th><th className="col-ocultar-movil">Reportó</th><th>Resultado</th>
+            <tr><th style={{ width: 36 }}></th><th>Fecha</th><th>Proyecto</th><th className="col-ocultar-movil">Reportó</th><th>Resultado</th>
               <th className="col-ocultar-movil">Personas</th><th className="col-ocultar-movil">Observaciones</th><th>Fotos</th><th></th></tr>
           </thead>
           <tbody>
-            {filtrados.length === 0 && <tr><td colSpan={8} style={{ textAlign: 'center', opacity: 0.7 }}>{cargando ? 'Cargando…' : 'Sin registros en estas fechas'}</td></tr>}
+            {filtrados.length === 0 && <tr><td colSpan={9} style={{ textAlign: 'center', opacity: 0.7 }}>{cargando ? 'Cargando…' : 'Sin registros en estas fechas'}</td></tr>}
             {filtrados.map(f => {
               const abierta = !!abiertas[f.key]
               return [
                 <tr key={f.key} onClick={() => setAbiertas(a => ({ ...a, [f.key]: !a[f.key] }))} style={{ cursor: 'pointer' }}>
                   <td><i className={`bx ${abierta ? 'bx-chevron-down' : 'bx-chevron-right'}`} style={{ fontSize: '1.3rem' }}></i></td>
                   <td>{fechaTxt(f.fecha)}<br /><small className="bpa-solo-movil" style={{ opacity: 0.7 }}>{f.creado_por}</small></td>
+                  <td>{f.proyecto || '—'}</td>
                   <td className="col-ocultar-movil">{f.creado_por}</td>
                   <td>{f.tipo === 'suelto'
                     ? <Chip ok={false}>{f.incumplimientos[0].nombre || f.incumplimientos[0].cedula}</Chip>
@@ -274,7 +275,7 @@ function Bpas() {
                   </td>
                   <td onClick={e => e.stopPropagation()}><button className="btn btn-secondary" title="Anular" onClick={() => anular(f)}><i className='bx bx-trash'></i></button></td>
                 </tr>,
-                abierta && <tr key={`${f.key}-d`}><td colSpan={8} style={{ background: 'var(--color-bg-light)' }}>{detalle(f)}</td></tr>,
+                abierta && <tr key={`${f.key}-d`}><td colSpan={9} style={{ background: 'var(--color-bg-light)' }}>{detalle(f)}</td></tr>,
               ]
             })}
           </tbody>

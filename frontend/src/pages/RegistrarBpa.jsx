@@ -65,18 +65,20 @@ function RegistrarBpa() {
   const [observaciones, setObservaciones] = useState('')
   const [incumplimientos, setIncumplimientos] = useState([])
   const [personal, setPersonal] = useState([])
+  const [proyectos, setProyectos] = useState([])
+  const [proyecto, setProyecto] = useState('')
   const [guardando, setGuardando] = useState(false)
 
   useEffect(() => {
     fetchWithOffline(`${API_URL}/api/bpas/personal`, 'bpa_personal')
       .then(({ data }) => setPersonal(Array.isArray(data) ? data : []))
+    fetchWithOffline(`${API_URL}/api/proyectos`, 'proyectos')
+      .then(({ data }) => setProyectos((Array.isArray(data) ? data : []).filter(p => String(p.estado || '').toUpperCase() !== 'INACTIVO')))
   }, [])
 
   const noCumplen = PUNTOS.filter(([k]) => !cumple[k])
   const cumplenN = PUNTOS.length - noCumplen.length
   const elegidas = useMemo(() => new Set(incumplimientos.map(i => i.persona?.cedula).filter(Boolean)), [incumplimientos])
-  // puntos que todavía no tienen ninguna persona
-  const sinPersona = noCumplen.filter(([k]) => !incumplimientos.some(i => i.faltas[k]))
 
   const cambiarIncumplimiento = (uid, cambios) =>
     setIncumplimientos(lista => lista.map(i => i.uid === uid ? { ...i, ...cambios } : i))
@@ -99,14 +101,15 @@ function RegistrarBpa() {
   const guardar = async () => {
     if (guardando) return
     const aviso = (text) => Swal.fire({ icon: 'warning', title: 'Revise el checklist', text })
+    if (!proyecto) return aviso('Seleccione el proyecto')
     for (const [i, inc] of incumplimientos.entries()) {
       if (!inc.persona) return aviso(`Seleccione la persona del incumplimiento ${i + 1}`)
       if (!noCumplen.some(([k]) => inc.faltas[k])) return aviso(`Marque qué puntos incumplió ${inc.persona.nombre}`)
     }
-    if (sinPersona.length) return aviso(`«${sinPersona[0][1]}» no se cumple: agregue al menos una persona que lo incumplió`)
     setGuardando(true)
     const body = {
       cliente_id: nuevoClienteId(),
+      id_proyecto: Number(proyecto),
       fecha: ahoraLocal(),
       cumple: Object.fromEntries(PUNTOS.map(([k]) => [k, !!cumple[k]])),
       observaciones: observaciones.trim() || null,
@@ -171,6 +174,13 @@ function RegistrarBpa() {
 
       <div className="bpa-pagina">
         <div style={tarjeta}>
+          <div className="form-group">
+            <label className="form-label">Proyecto <span style={{ color: '#dc3545' }}>*</span></label>
+            <select className="form-control" value={proyecto} onChange={e => setProyecto(e.target.value)}>
+              <option value="">{proyectos.length ? 'Seleccione el proyecto…' : 'Cargando proyectos…'}</option>
+              {proyectos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label">Fecha</label>
             {/* automatica: se guarda la fecha y hora del momento en que se registra */}
@@ -207,11 +217,8 @@ function RegistrarBpa() {
         {noCumplen.length > 0 && (
           <div style={{ ...tarjeta, borderColor: 'rgba(220,53,69,0.5)' }}>
             <h3 style={titulo}><i className='bx bx-error' style={{ color: '#dc3545' }}></i> Incumplimientos por persona</h3>
-            {sinPersona.length > 0 && (
-              <div style={{ marginBottom: '0.75rem', padding: '0.6rem 0.75rem', borderRadius: 8, background: 'rgba(255,193,7,0.15)', fontSize: '0.9rem' }}>
-                Falta una persona para: {sinPersona.map(([, t]) => t).join(' · ')}
-              </div>
-            )}
+            <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
+              Opcional: agregue a las personas que incumplieron, con su observación y fotos.</p>
             {incumplimientos.map((inc, idx) => (
               <div key={inc.uid} style={{ border: borde, borderRadius: 8, padding: '0.85rem', marginBottom: '0.85rem', background: 'var(--color-bg-light)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
