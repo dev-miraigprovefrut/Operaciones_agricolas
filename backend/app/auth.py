@@ -30,6 +30,7 @@ PESTANAS = [
     "bitacora_dron",         # bitacora de actividades de drones (usuarios del HUB)
     "pesaje_cosecha",        # sistema de bascula OT (API, no es una pantalla): ver fichas y subir/editar/eliminar pesos
     "reportes_fichas_aplicacion",   # Reportes > Fichas de aplicacion: revisar, corregir y sincronizar con Jireh
+    "registrar_bpas", "reportes_bpas",   # 16-dic-2026: checklist BPA (Registrar > BPAs) y su reporte
 ]
 PESTANAS_TRACTORISTA = ["registrar_actividades"]
 TIPO_TRACTORISTA = "tractorista"

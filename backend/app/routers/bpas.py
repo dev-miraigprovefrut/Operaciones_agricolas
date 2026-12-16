@@ -30,8 +30,9 @@ router = APIRouter(prefix="/api/bpas")
 _s3 = boto3.client("s3", **settings.aws_kwargs())
 S3_CARPETA = "bpas"
 
-ESCRIBIR = requiere("registrar_cosecha")
-LEER = requiere("registrar_cosecha", "reportes_cosecha", "reportes_seguridad")
+# 16-dic-2026: pestanas propias (Configuraciones): registrar_bpas llena el checklist, reportes_bpas lo revisa
+ESCRIBIR = requiere("registrar_bpas")
+LEER = requiere("registrar_bpas", "reportes_bpas")
 
 # Los 8 puntos del checklist (mismo orden que el formulario). En bpa_inspeccion
 # cada punto es cumple_<clave>; en bpa_reporte (incumplimiento por persona) falta_<clave>.
@@ -287,7 +288,7 @@ def listar_inspecciones(desde: Optional[date] = None, hasta: Optional[date] = No
 
 @router.delete("/inspeccion/{id_inspeccion}")
 def anular_inspeccion(id_inspeccion: int, db: Session = Depends(get_db),
-                      user: Usuario = Depends(requiere("reportes_seguridad"))):
+                      user: Usuario = Depends(requiere("reportes_bpas"))):
     """Anula el checklist y todos sus incumplimientos (quedan como INACTIVO)."""
     r = db.execute(text("UPDATE bpa_inspeccion SET estado = 'INACTIVO', anulado_por = :u, fecha_anulacion = now() "
                         "WHERE id_bpa_inspeccion = :id AND estado = 'ACTIVO'"), {"id": id_inspeccion, "u": user.username})
@@ -342,7 +343,7 @@ def ver_foto(key: str, _: Usuario = Depends(LEER)):
 
 
 @router.delete("/{id_bpa}")
-def anular(id_bpa: int, db: Session = Depends(get_db), user: Usuario = Depends(requiere("reportes_seguridad"))):
+def anular(id_bpa: int, db: Session = Depends(get_db), user: Usuario = Depends(requiere("reportes_bpas"))):
     """Anula un reporte cargado por error (queda en la base como INACTIVO)."""
     r = db.execute(text("UPDATE bpa_reporte SET estado = 'INACTIVO', anulado_por = :u, fecha_anulacion = now() "
                         "WHERE id_bpa_reporte = :id AND estado = 'ACTIVO'"), {"id": id_bpa, "u": user.username})

@@ -54,6 +54,7 @@ function DefaultRedirect() {
     registrar_actividades: '/registrar/actividades',
     bitacora_dron: '/registrar/dron',
     registrar_cosecha: '/registrar/cosecha',
+    registrar_bpas: '/registrar/bpas',
     catalogos_actividades: '/catalogos/actividadtrac',
     catalogos_camiones: '/catalogos/camiones',
     catalogos_tractoristas: '/catalogos/tractoristas',
@@ -62,6 +63,7 @@ function DefaultRedirect() {
     reportes_cosecha: '/reportes/cosecha',
     reportes_seguridad: '/reportes/seguridad',
     reportes_fichas_aplicacion: '/reportes/fichas-aplicacion',
+    reportes_bpas: '/reportes/bpas',
   }
 
   for (const [permiso, ruta] of Object.entries(rutasPorPermiso)) {

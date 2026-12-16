@@ -12,6 +12,7 @@ const MENU_PERMISOS = [
       { key: 'registrar_actividades', label: 'Bitácora Tractor', icon: 'bx bx-task' },
       { key: 'bitacora_dron', label: 'Bitácora Dron', icon: 'bx bx-paper-plane' },
       { key: 'registrar_cosecha', label: 'Cosecha', icon: 'bx bx-leaf' },
+      { key: 'registrar_bpas', label: 'BPAs', icon: 'bx bx-clipboard' },
     ]
   },
   {
@@ -34,6 +35,7 @@ const MENU_PERMISOS = [
       { key: 'reportes_cosecha', label: 'Cosecha', icon: 'bx bx-leaf' },
       { key: 'reportes_seguridad', label: 'R. Seguridad', icon: 'bx bx-shield-quarter' },
       { key: 'reportes_fichas_aplicacion', label: 'Fichas de aplicación', icon: 'bx bx-spray-can' },
+      { key: 'reportes_bpas', label: 'BPAs', icon: 'bx bx-clipboard' },
       { key: 'revisar_actividades', label: 'Revisar horas', icon: 'bx bx-check-square' },
     ]
   },

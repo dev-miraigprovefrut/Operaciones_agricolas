@@ -85,7 +85,7 @@ function Nav({ isOpen, onClose }) {
           )}
 
           {/* Registrar - solo si tiene algún permiso de registrar */}
-          {(tienePermiso('registrar_actividades') || tienePermiso('bitacora_dron') || tienePermiso('registrar_cosecha')) && (
+          {(tienePermiso('registrar_actividades') || tienePermiso('bitacora_dron') || tienePermiso('registrar_cosecha') || tienePermiso('registrar_bpas')) && (
             <li className="nav-item">
               <button className="nav-button" onClick={() => toggleSubmenu('registrar')}>
                 <i className='bx bxs-edit'></i>
@@ -98,7 +98,7 @@ function Nav({ isOpen, onClose }) {
                     {tienePermiso('registrar_actividades') && <li><Link to="/registrar/actividades" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-task'></i> Bitácora Tractor</Link></li>}
                     {tienePermiso('bitacora_dron') && <li><Link to="/registrar/dron" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-paper-plane'></i> Bitácora Dron</Link></li>}
                     {tienePermiso('registrar_cosecha') && <li><Link to="/registrar/cosecha" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-leaf'></i> Cosecha</Link></li>}
-                    {tienePermiso('registrar_cosecha') && <li><Link to="/registrar/bpas" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-clipboard'></i> BPAs</Link></li>}
+                    {tienePermiso('registrar_bpas') && <li><Link to="/registrar/bpas" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-clipboard'></i> BPAs</Link></li>}
                   </ul>
                 </div>
               )}
@@ -128,7 +128,7 @@ function Nav({ isOpen, onClose }) {
           )}
 
           {/* Reportes - solo si tiene algún permiso de reportes */}
-          {(tienePermiso('reportes_actividades') || tienePermiso('reportes_cosecha') || tienePermiso('reportes_seguridad')) && (
+          {(tienePermiso('reportes_actividades') || tienePermiso('reportes_cosecha') || tienePermiso('reportes_seguridad') || tienePermiso('reportes_bpas')) && (
             <li className="nav-item">
               <button className="nav-button" onClick={() => toggleSubmenu('reportes')}>
                 <i className='bx bxs-bar-chart-alt-2'></i>
@@ -142,7 +142,7 @@ function Nav({ isOpen, onClose }) {
                     {tienePermiso('reportes_fichas_aplicacion') && <li><Link to="/reportes/fichas-aplicacion" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-spray-can'></i> Fichas de aplicación</Link></li>}
                     {tienePermiso('reportes_cosecha') && <li><Link to="/reportes/cosecha" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-leaf'></i> Cosecha</Link></li>}
                     {tienePermiso('reportes_seguridad') && <li><Link to="/reportes/seguridad" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-shield-quarter'></i> R. Camiones</Link></li>}
-                    {(tienePermiso('reportes_seguridad') || tienePermiso('reportes_cosecha')) && <li><Link to="/reportes/bpas" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-clipboard'></i> BPAs</Link></li>}
+                    {tienePermiso('reportes_bpas') && <li><Link to="/reportes/bpas" className="nav-submenu-link" onClick={closeMenus}><i className='bx bx-clipboard'></i> BPAs</Link></li>}
                   </ul>
                 </div>
               )}
