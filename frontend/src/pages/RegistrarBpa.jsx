@@ -9,7 +9,6 @@ import { comprimirFoto } from '../services/cosechaLocal'
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8007'
 const MAX_FOTOS = 10
 const hoy = () => ahoraLocal().slice(0, 10)
-const haceDias = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
 const borde = '1px solid var(--color-border)'
 
@@ -108,7 +107,7 @@ function RegistrarBpa() {
     setGuardando(true)
     const body = {
       cliente_id: nuevoClienteId(),
-      fecha: fecha === hoy() ? ahoraLocal() : `${fecha}T12:00:00`,
+      fecha: ahoraLocal(),
       cumple: Object.fromEntries(PUNTOS.map(([k]) => [k, !!cumple[k]])),
       observaciones: observaciones.trim() || null,
       incumplimientos: incumplimientos.map(inc => ({
@@ -160,8 +159,9 @@ function RegistrarBpa() {
         @media (max-width: 600px) {
           .bpa-punto { flex-direction: column; align-items: stretch; }
           .bpa-seg { width: 100%; } .bpa-seg button { flex: 1; justify-content: center; }
-          .bpa-barra { position: sticky; bottom: 0; background: var(--color-bg-white); padding: 0.6rem 0; border-top: ${borde}; z-index: 5; padding-right: 3.5rem; }
-          .bpa-barra .btn { flex: 1; justify-content: center; min-height: 46px; }
+          .bpa-barra { flex-direction: column-reverse; padding: 0.75rem 0 4.5rem; border-top: ${borde}; }
+          .bpa-barra .btn, .bpa-botones .btn { width: 100%; justify-content: center; min-height: 46px; box-sizing: border-box; margin: 0; }
+          .bpa-botones { flex-direction: column; }
         }
       `}</style>
       <div className="page-header">
@@ -173,8 +173,8 @@ function RegistrarBpa() {
         <div style={tarjeta}>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label">Fecha</label>
-            <input type="date" className="form-control" value={fecha} min={haceDias(30)} max={hoy()}
-              onChange={e => setFecha(e.target.value || hoy())} style={{ maxWidth: 220 }} />
+            {/* automatica: se guarda la fecha y hora del momento en que se registra */}
+            <div style={{ fontSize: '1.05rem', fontWeight: 600 }}>{fecha.split('-').reverse().join('/')}</div>
           </div>
         </div>
 
@@ -244,7 +244,7 @@ function RegistrarBpa() {
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">Fotografías <small style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>
                     ({inc.fotos.length}/{MAX_FOTOS}) — puede tomar o subir varias</small></label>
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <div className="bpa-botones" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <label className="btn btn-primary" style={{ cursor: 'pointer', ...(inc.fotos.length >= MAX_FOTOS ? { opacity: 0.5, pointerEvents: 'none' } : {}) }}>
                       <i className='bx bx-camera'></i> {inc.fotos.length ? 'Otra foto' : 'Tomar foto'}
                       <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={e => { agregarFotos(inc.uid, e.target.files); e.target.value = '' }} />
@@ -269,9 +269,11 @@ function RegistrarBpa() {
                 </div>
               </div>
             ))}
-            <button type="button" className="btn btn-secondary" onClick={() => setIncumplimientos(l => [...l, incumplimientoVacio()])}>
-              <i className='bx bx-plus'></i> Agregar persona
-            </button>
+            <div className="bpa-botones" style={{ display: 'flex' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setIncumplimientos(l => [...l, incumplimientoVacio()])}>
+                <i className='bx bx-plus'></i> Agregar persona
+              </button>
+            </div>
           </div>
         )}
 
