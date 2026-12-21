@@ -786,8 +786,14 @@ def _revisar(db: Session, registro_id: int, inicio: datetime | None, fin: dateti
         if nuevo is None:
             continue
         nuevo = nuevo.replace(tzinfo=None, microsecond=0)
-        if datetime.fromisoformat(historial[idx]["fecha"]).replace(microsecond=0) != nuevo:
-            historial[idx]["fecha"] = nuevo.isoformat()
+        original = historial[idx]["fecha"]
+        if datetime.fromisoformat(original).replace(microsecond=0) != nuevo:
+            # Los eventos con la MISMA hora que el inicio/fin (p. ej. la pausa automatica que se
+            # graba en el mismo segundo que el fin al iniciar otra actividad) se mueven con el;
+            # si no, al redondear el fin quedaria antes de esa pausa y la revision se rechaza.
+            for e in historial:
+                if e["fecha"] == original:
+                    e["fecha"] = nuevo.isoformat()
             cambios[campo] = [antes[campo], nuevo.isoformat()]
 
     if cambios:
