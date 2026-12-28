@@ -17,7 +17,7 @@ const horaDe = (iso) => (iso || '').substring(11, 16)
 const eventoInicio = (r) => r.fecha_historial?.find(h => h.accion === 'inicio')
 const eventoFin = (r) => [...(r.fecha_historial || [])].reverse().find(h => h.accion === 'finalizado')
 
-function TablaJornada({ j, sel, ed, puedeRevisar, onToggle, onMarcar, onEditar, onEliminar, onCorregir, etiquetaEquipo = 'Tractor' }) {
+function TablaJornada({ j, sel, ed, puedeRevisar, onToggle, onMarcar, onEditar, onEliminar, onCorregir, onQuitarRevision, etiquetaEquipo = 'Tractor' }) {
   // En drones se muestra quien registro la aplicacion
   const conUsuario = etiquetaEquipo === 'Dron'
   const marcados = new Set(sel ? sel.split(',').map(Number) : [])
@@ -109,7 +109,14 @@ function TablaJornada({ j, sel, ed, puedeRevisar, onToggle, onMarcar, onEditar, 
                       style={{background: '#1b5e20', color: 'white', padding: '2px 6px', borderRadius: '4px', fontSize: '0.7rem', whiteSpace: 'nowrap', cursor: 'help'}}>
                       <i className='bx bxs-lock-alt'></i> Revisado
                     </span>
-                  ) : revisable ? (
+                  ) : null}
+                  {r.revision_estado === 'REVISADO' && puedeRevisar && onQuitarRevision && (
+                    <button type="button" onClick={() => onQuitarRevision(r)} title="Regresar a revisar (quitar la revisión para corregir las horas)"
+                      style={{background: 'transparent', border: 'none', color: '#e67e22', cursor: 'pointer', fontSize: '1.1rem', padding: '0 0.3rem', lineHeight: 1, verticalAlign: 'middle'}}>
+                      <i className='bx bx-undo'></i>
+                    </button>
+                  )}
+                  {r.revision_estado === 'REVISADO' ? null : revisable ? (
                     <span>
                       <input type="checkbox" checked={marcados.has(r.id)}
                         onClick={e => e.stopPropagation()}

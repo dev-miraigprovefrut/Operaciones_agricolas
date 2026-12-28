@@ -181,6 +181,32 @@ function ReporteActividades() {
     Swal.fire({ icon: 'success', title: 'Actividad eliminada', timer: 1200, showConfirmButton: false })
   }, [])
 
+  // ---- Regresar a revisar: quita la revision de una actividad revisada con horas mal ----
+  const quitarRevision = useCallback(async (r) => {
+    const nombre = r.actividad === 'APOYOS GENERALES' ? (r.subactividad || r.actividad) : r.actividad
+    const conf = await Swal.fire({
+      title: '¿Regresar a revisar?',
+      html: `<b>${r.usuario || ''}</b><br/>${nombre || ''}<br/><small>Vuelve a "No revisado" para corregir las horas y revisarla de nuevo.</small>`,
+      input: 'text', inputPlaceholder: 'Motivo (obligatorio)',
+      inputValidator: (v) => (!v || v.trim().length < 5) ? 'Escriba el motivo (mínimo 5 caracteres)' : undefined,
+      icon: 'question', showCancelButton: true, confirmButtonText: 'Sí, regresar', cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#e67e22', showLoaderOnConfirm: true,
+      preConfirm: async (motivo) => {
+        try {
+          const resp = await fetch(`${API_URL}/api/registros/${r.id}/quitar-revision`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo: motivo.trim() })
+          })
+          const data = await resp.json().catch(() => ({}))
+          if (!resp.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo quitar la revisión')
+          return data
+        } catch (err) { Swal.showValidationMessage(err.message || 'Sin conexión con el servidor'); return false }
+      },
+    })
+    if (!conf.isConfirmed || !conf.value) return
+    setRegistros(prev => prev.map(x => x.id === conf.value.id ? conf.value : x))
+    Swal.fire({ icon: 'success', title: 'Lista para revisar de nuevo', timer: 1200, showConfirmButton: false })
+  }, [])
+
   // ---- Corregir actividad / subactividad / lote (solo mientras NO este revisada) ----
   const [formCorregir, setFormCorregir] = useState(null)
   const [guardandoCorregir, setGuardandoCorregir] = useState(false)
@@ -1154,7 +1180,7 @@ function ReporteActividades() {
                         <TablaJornada j={j} puedeRevisar={puedeRevisar} etiquetaEquipo={nombreEquipo}
                           sel={regsDia.filter(r => seleccion[r.id]).map(r => r.id).join(',')}
                           ed={regsDia.some(r => ediciones[r.id]) ? JSON.stringify(Object.fromEntries(regsDia.filter(r => ediciones[r.id]).map(r => [r.id, ediciones[r.id]]))) : ''}
-                          onToggle={toggleSeleccion} onMarcar={marcarSeleccion} onEditar={editarHora} onEliminar={eliminarActividad} onCorregir={abrirCorregir} />
+                          onToggle={toggleSeleccion} onMarcar={marcarSeleccion} onEditar={editarHora} onEliminar={eliminarActividad} onCorregir={abrirCorregir} onQuitarRevision={quitarRevision} />
                       </div>
                     )
                   })}

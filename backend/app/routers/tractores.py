@@ -831,6 +831,31 @@ def revisar_registro(registro_id: int, body: RevisionIn, db: Session = Depends(g
     return r
 
 
+class QuitarRevisionIn(BaseModel):
+    motivo: str = Field(..., min_length=5, max_length=300)
+
+
+@router.post("/registros/{registro_id}/quitar-revision", response_model=RegistroOut)
+def quitar_revision(registro_id: int, body: QuitarRevisionIn, db: Session = Depends(get_db),
+                    user: Usuario = Depends(requiere("revisar_actividades"))):
+    """Regresa una actividad REVISADA a 'No revisado' (se revisó con horas mal) para corregirla
+    y volver a revisarla. Queda en el historial quién, cuándo y por qué."""
+    r = db.query(Registro).filter(Registro.id == registro_id).with_for_update().first()
+    if not r:
+        raise HTTPException(404, "Registro no encontrado")
+    if r.revision_estado != "REVISADO":
+        raise HTTPException(400, "La actividad no está revisada")
+    cambios = {"revisado_por": r.revisado_por_nombre or r.revisado_por,
+               "fecha_revision": r.fecha_revision.isoformat() if r.fecha_revision else None,
+               "motivo": body.motivo.strip()}
+    r.revision_estado, r.revisado_por, r.revisado_por_nombre, r.fecha_revision = "NO_REVISADO", None, None, None
+    db.add(RegistroRevision(id_registro=r.id, accion="REVISION_QUITADA", usuario=user.username,
+                            usuario_nombre=user.nombre, cambios=cambios, fecha=ahora_ecuador()))
+    db.commit()
+    db.refresh(r)
+    return r
+
+
 class RevisionItem(RevisionIn):
     id: int
 
