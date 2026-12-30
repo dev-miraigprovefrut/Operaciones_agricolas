@@ -46,6 +46,10 @@ def buscar_lote(lote: Optional[str] = None, hacienda: Optional[str] = None, ocul
             FROM lote_informix
             WHERE (ocult_cod_ocult ILIKE :b OR lote ILIKE :b OR hacienda ILIKE :b OR ocult_cod_proda ILIKE :b
                    OR variedad ILIKE :b OR proyecto ILIKE :b) {filtro_semana}
+              -- 30-dic-2026: solo ordenes de los syncs recientes (en ejecucion ahora). El sync nunca borra
+              -- las viejas y se elegian ordenes cerradas de junio con su edad congelada (4.1: 445574
+              -- AVENGER en vez de 457204 STEEL; 27.1: 445764 en vez de 458564)
+              AND fecha_sincronizacion >= now() - interval '21 days'
             ORDER BY ocult_cod_ocult, id_lote_informix DESC
         ) sub ORDER BY (CASE WHEN lote ILIKE :bp THEN 0 ELSE 1 END), lote"""),
         {"b": f"%{busq}%", "bp": f"{busq}%"}).mappings()

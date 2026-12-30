@@ -2,7 +2,7 @@
 lote_informix. Un registro por orden de cultivo, con su variedad. Se corre
 viernes y lunes y carga la semana SIGUIENTE (misma logica que antes)."""
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..config import settings
 from .cosecha_recibido import conectar
@@ -27,7 +27,9 @@ def _variedad(ocult: str) -> str | None:
 
 def main() -> dict:
     hoy = datetime.now()
-    semana, anio = hoy.isocalendar()[1] + 1, hoy.year
+    # 30-dic-2026: la semana siguiente con su propio año (antes semana+1 del año actual: el 1-ene
+    # buscaba la semana 54 de 2026 y no cargaba nada)
+    anio, semana = (hoy + timedelta(days=7)).isocalendar()[:2]
     empresa = int(settings.NUMERO_EMPRESA)
     rows = ejecutar_query(f"""
 SELECT agocult.ocult_cod_ocult, agocult.ocult_cod_proda, agocult.ocult_cod_lotes lote, agocult.ocult_cod_lotes lote_obs,
