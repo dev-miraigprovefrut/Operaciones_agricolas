@@ -210,7 +210,7 @@ def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
             if not str(r[6] or "").strip():
                 grupos.setdefault(((r[5] or "").strip(), (r[2] or "").strip().upper(), str(r[3])), []).append(
                     (r[4], r[0], r[8], r[9], limpiar_guia(r[10])))
-        p1 = 0
+        p1, asignados_tot = 0, set()
         for (ocult, empresa, fecha), lista in grupos.items():
             # Ingresos libres y YA pesados (los de 0 kg se saltan: antes uno sin
             # pesar bloqueaba a los siguientes y la ficha nunca se cerraba).
@@ -239,10 +239,49 @@ def main(solo_transp_id=None, incluir_activo_abandonado=False) -> dict:
             for prod_id, t_id, (num_sec, peso, hora_ing, registrador, _trans, _bins, _guia) in pares:
                 cur.execute("UPDATE cosecha SET num_ficha = %s, peso = %s WHERE id_cosecha = %s", (num_sec, peso, prod_id))
                 usados.add(num_sec)
+                asignados_tot.add(prod_id)
                 cur.execute("""UPDATE cosecha_transporte SET hora_ingreso = COALESCE(NULLIF(%s, ''), hora_ingreso),
                                recibido_por = COALESCE(NULLIF(%s, ''), recibido_por) WHERE id_cosecha_transporte = %s""",
                             (hora_ing, registrador, t_id))
                 p1 += 1
+
+        # 30-dic-2026: la ficha con N. de guia que no encontro su recepcion con SU orden se busca por la
+        # guia en la misma empresa y dias. Si la planta registro esa guia con OTRA orden, manda la planta:
+        # se corrige la orden de la ficha (el buscador ofrecia ordenes cerradas de junio, p. ej. 4.1
+        # 445574 en vez de 457204, y esas fichas nunca se sincronizaban).
+        for r in modulo:
+            prod_id, t_id, guia = r[4], r[0], limpiar_guia(r[10])
+            if str(r[6] or "").strip() or prod_id in asignados_tot or not guia:
+                continue
+            empresa, f = (r[2] or "").strip().upper(), datetime.strptime(str(r[3]), "%Y-%m-%d")
+            hallado = None
+            for o in OFFSETS:
+                dia = (f + timedelta(days=o)).strftime("%Y-%m-%d")
+                for (oc, emp, d), lista in infx_grupos.items():
+                    if emp == empresa and d == dia:
+                        e = next((e for e in lista if e[6] == guia and e[0] not in usados and e[1] > 0), None)
+                        if e:
+                            hallado = (oc, e)
+                            break
+                if hallado:
+                    break
+            if not hallado:
+                continue
+            oc, (num_sec, peso, hora_ing, registrador, *_resto) = hallado
+            cur.execute("""SELECT lote, variedad FROM lote_informix WHERE ocult_cod_ocult = %s
+                           ORDER BY id_lote_informix DESC LIMIT 1""", (oc,))
+            li = cur.fetchone() or (None, None)
+            cur.execute("""UPDATE cosecha SET orden_cultivo = %s, lote = COALESCE(%s, lote), variedad = COALESCE(%s, variedad),
+                           num_ficha = %s, peso = %s WHERE id_cosecha = %s""",
+                        (oc, li[0], li[1], num_sec, peso, prod_id))
+            log.warning("sync_cosecha: ficha %s guia %s tenia la orden %s; la planta la registro con %s",
+                        t_id, guia, (r[5] or "").strip(), oc)
+            usados.add(num_sec)
+            asignados_tot.add(prod_id)
+            cur.execute("""UPDATE cosecha_transporte SET hora_ingreso = COALESCE(NULLIF(%s, ''), hora_ingreso),
+                           recibido_por = COALESCE(NULLIF(%s, ''), recibido_por) WHERE id_cosecha_transporte = %s""",
+                        (hora_ing, registrador, t_id))
+            p1 += 1
         conn.commit()
 
         # PASO 2
